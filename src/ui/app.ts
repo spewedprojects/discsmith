@@ -63,6 +63,7 @@ import { attachSheetCanvasEvents, drawSheetCanvas, type SheetSelection } from '.
 interface UiState {
   activeTab: TabId;
   selectedBaseline: WheelBaselineId;
+  openHistoryMenu: 'undo' | 'redo' | null;
   flatPreviewSide: FlatPreviewSide;
   sheetSelection: SheetSelection;
   sheetNestInfo: string | null;
@@ -109,6 +110,7 @@ export function mountApp(root: HTMLElement): void {
   const ui: UiState = {
     activeTab: 'cone',
     selectedBaseline: '700c-aero-disc-50',
+    openHistoryMenu: null,
     flatPreviewSide: 'left',
     sheetSelection: { id: null, kind: null },
     sheetNestInfo: null,
@@ -142,20 +144,74 @@ export function mountApp(root: HTMLElement): void {
     sheetEval = evaluateSheetLayout(proj.sheet);
   };
 
+  const positionHistoryMenu = (kind: 'undo' | 'redo') => {
+    const menu = document.getElementById(`menu-${kind}`);
+    const anchor = document.getElementById(`btn-${kind}-menu`);
+    if (!menu || !anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    const vw = window.innerWidth;
+    menu.style.top = `${Math.round(rect.bottom + 4)}px`;
+    const estWidth = Math.min(340, vw - 16);
+    const left = Math.max(8, Math.min(rect.left, vw - estWidth - 8));
+    menu.style.left = `${Math.round(left)}px`;
+  };
+
+  const closeHistoryMenus = () => {
+    ui.openHistoryMenu = null;
+    document.getElementById('menu-undo')?.classList.remove('open');
+    document.getElementById('menu-redo')?.classList.remove('open');
+  };
+
   const updateUndoRedoControls = () => {
     const snap = store.snapshot;
     const undoBtn = document.getElementById('btn-undo') as HTMLButtonElement | null;
+    const undoMenuBtn = document.getElementById('btn-undo-menu') as HTMLButtonElement | null;
     const redoBtn = document.getElementById('btn-redo') as HTMLButtonElement | null;
+    const redoMenuBtn = document.getElementById('btn-redo-menu') as HTMLButtonElement | null;
     if (undoBtn) {
       undoBtn.disabled = !snap.canUndo;
-      undoBtn.textContent = snap.canUndo ? `↶ Undo (${snap.undoCount}): ${snap.undoLabel}` : '↶ Undo';
-      undoBtn.title = snap.canUndo ? `Undo ${snap.undoLabel} (Ctrl/Cmd+Z)` : 'Nothing to undo';
+      undoBtn.title = snap.canUndo ? `Undo: ${snap.undoLabel} (Ctrl/Cmd+Z)` : 'Nothing to undo';
+      undoBtn.setAttribute('aria-label', undoBtn.title);
+    }
+    if (undoMenuBtn) {
+      undoMenuBtn.disabled = !snap.canUndo;
+      undoMenuBtn.title = snap.canUndo ? `Undo history (${snap.undoCount})` : 'No undo history';
+      undoMenuBtn.setAttribute('aria-expanded', String(ui.openHistoryMenu === 'undo'));
     }
     if (redoBtn) {
       redoBtn.disabled = !snap.canRedo;
-      redoBtn.textContent = snap.canRedo ? `↷ Redo (${snap.redoCount})` : '↷ Redo';
-      redoBtn.title = snap.canRedo ? `Redo ${snap.redoLabel} (Ctrl/Cmd+Shift+Z)` : 'Nothing to redo';
+      redoBtn.title = snap.canRedo ? `Redo: ${snap.redoLabel} (Ctrl/Cmd+Shift+Z)` : 'Nothing to redo';
+      redoBtn.setAttribute('aria-label', redoBtn.title);
     }
+    if (redoMenuBtn) {
+      redoMenuBtn.disabled = !snap.canRedo;
+      redoMenuBtn.title = snap.canRedo ? `Redo history (${snap.redoCount})` : 'No redo history';
+      redoMenuBtn.setAttribute('aria-expanded', String(ui.openHistoryMenu === 'redo'));
+    }
+
+    const renderMenu = (kind: 'undo' | 'redo', items: { label: string; steps: number }[]) => {
+      const menu = document.getElementById(`menu-${kind}`);
+      if (!menu) return;
+      const isOpen = ui.openHistoryMenu === kind && items.length > 0;
+      menu.classList.toggle('open', isOpen);
+      if (items.length === 0) {
+        menu.innerHTML = '';
+        return;
+      }
+      const header = kind === 'undo'
+        ? `Undo History (${items.length})`
+        : `Redo History (${items.length})`;
+      menu.innerHTML = `<div class="history-menu-header">${header}</div>` +
+        items.map(it =>
+          `<button type="button" class="history-item" data-action="${kind}-steps" data-steps="${it.steps}" title="${esc(it.label)}">
+            <span class="history-step">${it.steps}</span>
+            <span class="history-item-label">${esc(it.label)}</span>
+          </button>`
+        ).join('');
+      if (isOpen) positionHistoryMenu(kind);
+    };
+    renderMenu('undo', snap.undoHistory);
+    renderMenu('redo', snap.redoHistory);
   };
 
   const updateTopbarStatus = () => {
@@ -1022,8 +1078,16 @@ export function mountApp(root: HTMLElement): void {
               <button type="button" class="${store.project.activeWheel === 'front' ? 'active' : ''}" data-action="set-wheel" data-val="front">Front</button>
               <button type="button" class="${store.project.activeWheel === 'rear' ? 'active' : ''}" data-action="set-wheel" data-val="rear">Rear</button>
             </div>
-            <button type="button" id="btn-undo" class="undo-btn" data-action="undo">↶ Undo</button>
-            <button type="button" id="btn-redo" class="undo-btn" data-action="redo">↷ Redo</button>
+            <div class="history-split" role="group" aria-label="Undo">
+              <button type="button" id="btn-undo" class="history-icon-btn" data-action="undo" title="Nothing to undo" aria-label="Undo">↶</button>
+              <button type="button" id="btn-undo-menu" class="history-caret-btn" data-action="toggle-history-menu" data-val="undo" title="Undo history" aria-label="Undo history" aria-haspopup="menu" aria-expanded="false">▾</button>
+              <div id="menu-undo" class="history-menu" role="menu"></div>
+            </div>
+            <div class="history-split" role="group" aria-label="Redo">
+              <button type="button" id="btn-redo" class="history-icon-btn" data-action="redo" title="Nothing to redo" aria-label="Redo">↷</button>
+              <button type="button" id="btn-redo-menu" class="history-caret-btn" data-action="toggle-history-menu" data-val="redo" title="Redo history" aria-label="Redo history" aria-haspopup="menu" aria-expanded="false">▾</button>
+              <div id="menu-redo" class="history-menu" role="menu"></div>
+            </div>
             <span id="topbar-gate-badge" class="badge neutral">Checking…</span>
             <button type="button" class="chip" data-action="save-json">Save JSON</button>
           </div>
@@ -1075,16 +1139,22 @@ export function mountApp(root: HTMLElement): void {
 
   initPopoverListeners(tab => { ui.activeTab = tab; renderApp(); });
 
-  // Keyboard Undo / Redo shortcuts
+  // Keyboard Undo / Redo shortcuts & Escape to close history menus
   document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && ui.openHistoryMenu) {
+      closeHistoryMenus();
+      return;
+    }
     const mod = e.ctrlKey || e.metaKey;
     if (!mod) return;
     const key = e.key.toLowerCase();
     if (key === 'z' && !e.shiftKey) {
       e.preventDefault();
+      closeHistoryMenus();
       if (store.undo()) renderApp();
     } else if ((key === 'z' && e.shiftKey) || key === 'y') {
       e.preventDefault();
+      closeHistoryMenus();
       if (store.redo()) renderApp();
     }
   });
@@ -1254,14 +1324,36 @@ export function mountApp(root: HTMLElement): void {
   });
 
   document.addEventListener('click', e => {
-    const btn = (e.target as HTMLElement).closest('[data-action]') as HTMLButtonElement | null;
+    const target = e.target as HTMLElement;
+    if (ui.openHistoryMenu && !target.closest('.history-split')) {
+      closeHistoryMenus();
+    }
+    const btn = target.closest('[data-action]') as HTMLButtonElement | null;
     if (!btn || btn.disabled) return;
     const action = btn.getAttribute('data-action')!;
     const val = btn.getAttribute('data-val') ?? '';
 
     switch (action) {
-      case 'undo': if (store.undo()) renderApp(); break;
-      case 'redo': if (store.redo()) renderApp(); break;
+      case 'undo': closeHistoryMenus(); if (store.undo()) renderApp(); break;
+      case 'redo': closeHistoryMenus(); if (store.redo()) renderApp(); break;
+      case 'undo-steps': {
+        const steps = Number(btn.getAttribute('data-steps'));
+        closeHistoryMenus();
+        if (store.undoSteps(steps) > 0) renderApp();
+        break;
+      }
+      case 'redo-steps': {
+        const steps = Number(btn.getAttribute('data-steps'));
+        closeHistoryMenus();
+        if (store.redoSteps(steps) > 0) renderApp();
+        break;
+      }
+      case 'toggle-history-menu': {
+        const kind = val as 'undo' | 'redo';
+        ui.openHistoryMenu = ui.openHistoryMenu === kind ? null : kind;
+        updateUndoRedoControls();
+        break;
+      }
       case 'set-tab': ui.activeTab = val as TabId; ui.notice = null; renderApp(); break;
       case 'load-baseline-wheel': {
         const spec = WHEEL_BASELINES.find(b => b.id === ui.selectedBaseline) ?? WHEEL_BASELINES[0]!;
@@ -1582,6 +1674,7 @@ export function mountApp(root: HTMLElement): void {
 
   window.addEventListener('resize', () => {
     hideInfoPopover();
+    closeHistoryMenus();
     if (ui.activeTab === 'spokes3d') draw3DPreview(document.getElementById('canvas-3d') as HTMLCanvasElement | null, activeWheel(), activeEval(), ui.cam3d);
     if (ui.activeTab === 'sheet') drawSheetCanvas(document.getElementById('canvas-sheet') as HTMLCanvasElement | null, store.project.sheet, sheetEval, ui.sheetSelection);
   });

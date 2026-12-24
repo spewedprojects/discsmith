@@ -274,6 +274,24 @@ describe('Undo / Redo immutable store & coalescing', () => {
     store.undo();
     store.commit('Set Brake Type', d => { d.wheels.rear.brakeType = 'disc'; });
     expect(store.snapshot.canRedo).toBe(false);
+
+    // History lists & multi-step jump (undoSteps / redoSteps)
+    store.commit('Set Hub OLD', d => { d.wheels.rear.hub.old = tracked(mm(142), 'measured'); });
+    expect(store.snapshot.undoHistory.map(h => h.label)).toEqual([
+      'Set Hub OLD',
+      'Set Brake Type',
+      'Edit Inner Rim Dia'
+    ]);
+    expect(store.undoSteps(2)).toBe(2);
+    expect(store.project.wheels.rear.hub.old.value).toBeNull();
+    expect(store.project.wheels.rear.brakeType).toBeNull();
+    expect(store.snapshot.redoHistory.map(h => h.label)).toEqual([
+      'Set Brake Type',
+      'Set Hub OLD'
+    ]);
+    expect(store.redoSteps(2)).toBe(2);
+    expect(store.project.wheels.rear.hub.old.value).toBe(142);
+    expect(store.project.wheels.rear.brakeType).toBe('disc');
   });
 });
 

@@ -17,6 +17,11 @@ export interface StoreCommitOptions {
   skipHistory?: boolean;
 }
 
+export interface HistoryMenuItem {
+  label: string;
+  steps: number;
+}
+
 export interface StoreSnapshot {
   project: Project;
   canUndo: boolean;
@@ -25,6 +30,8 @@ export interface StoreSnapshot {
   redoCount: number;
   undoLabel: string | null;
   redoLabel: string | null;
+  undoHistory: HistoryMenuItem[];
+  redoHistory: HistoryMenuItem[];
 }
 
 type Listener = (snapshot: StoreSnapshot) => void;
@@ -56,6 +63,18 @@ export class ProjectStore {
   get snapshot(): StoreSnapshot {
     const topPast = this.past[this.past.length - 1];
     const topFuture = this.future[this.future.length - 1];
+    const undoHistory: HistoryMenuItem[] = [];
+    for (let i = this.past.length - 1, steps = 1; i >= 0; i--, steps++) {
+      const entry = this.past[i]!;
+      undoHistory.push({
+        label: i === this.past.length - 1 ? (this.lastActionMeta?.label ?? entry.label) : entry.label,
+        steps
+      });
+    }
+    const redoHistory: HistoryMenuItem[] = [];
+    for (let i = this.future.length - 1, steps = 1; i >= 0; i--, steps++) {
+      redoHistory.push({ label: this.future[i]!.label, steps });
+    }
     return {
       project: this.current,
       canUndo: this.past.length > 0,
@@ -63,7 +82,9 @@ export class ProjectStore {
       undoCount: this.past.length,
       redoCount: this.future.length,
       undoLabel: topPast ? (this.lastActionMeta?.label ?? topPast.label) : null,
-      redoLabel: topFuture ? topFuture.label : null
+      redoLabel: topFuture ? topFuture.label : null,
+      undoHistory,
+      redoHistory
     };
   }
 
@@ -132,32 +153,46 @@ export class ProjectStore {
   }
 
   undo(): boolean {
-    const entry = this.past.pop();
-    if (!entry) return false;
-    this.future.push({
-      project: this.current,
-      label: entry.label,
-      timestamp: this.nowFn()
-    });
-    this.current = entry.project;
+    return this.undoSteps(1) > 0;
+  }
+
+  undoSteps(steps: number): number {
+    const count = Math.min(Math.max(0, Math.floor(steps)), this.past.length);
+    if (count === 0) return 0;
+    for (let i = 0; i < count; i++) {
+      const entry = this.past.pop()!;
+      this.future.push({
+        project: this.current,
+        label: entry.label,
+        timestamp: this.nowFn()
+      });
+      this.current = entry.project;
+    }
     const prevTop = this.past[this.past.length - 1];
     this.lastActionMeta = prevTop ? { label: prevTop.label, timestamp: prevTop.timestamp } : null;
     this.emit();
-    return true;
+    return count;
   }
 
   redo(): boolean {
-    const entry = this.future.pop();
-    if (!entry) return false;
-    this.past.push({
-      project: this.current,
-      label: entry.label,
-      timestamp: this.nowFn()
-    });
-    this.current = entry.project;
-    this.lastActionMeta = { label: entry.label, timestamp: this.nowFn() };
+    return this.redoSteps(1) > 0;
+  }
+
+  redoSteps(steps: number): number {
+    const count = Math.min(Math.max(0, Math.floor(steps)), this.future.length);
+    if (count === 0) return 0;
+    for (let i = 0; i < count; i++) {
+      const entry = this.future.pop()!;
+      this.past.push({
+        project: this.current,
+        label: entry.label,
+        timestamp: this.nowFn()
+      });
+      this.current = entry.project;
+      this.lastActionMeta = { label: entry.label, timestamp: this.nowFn() };
+    }
     this.emit();
-    return true;
+    return count;
   }
 
   /** Replace project entirely (e.g. JSON import or Reset) while staying undoable! */
