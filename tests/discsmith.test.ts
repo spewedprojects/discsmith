@@ -3,8 +3,10 @@ import { buildExportScene, generateDXF, generateSVG, generateTiledPDF } from '..
 import { FIELD_HELP } from '../src/help';
 import {
   FREEHUB_SPECS,
+  WHEEL_BASELINES,
   autoNestMaxDiscs,
   buildSpokePreview3D,
+  buildWheelBaseline,
   computeConeFrustum,
   computeDiscMountEstimate,
   computeRimEstimateFromBSDAndDepth,
@@ -200,6 +202,41 @@ describe('Smart auto-calc, provenance & export gate', () => {
     const ev = evaluateWheel(w, 1, true);
     expect(ev.exportGate.canExport).toBe(false);
     expect(ev.collisions.some(c => c.includes('Brake Rotor'))).toBe(true);
+  });
+
+  it('provides complete, collision-free best-guess baselines for all 5 wheel sizes (Front & Rear) tagged standard-estimate and undoable', () => {
+    expect(WHEEL_BASELINES.length).toBe(5);
+    for (const spec of WHEEL_BASELINES) {
+      for (const wk of ['front', 'rear'] as const) {
+        const w = buildWheelBaseline(spec.id, wk);
+        const ev = evaluateWheel(w, 1, true, false);
+        expect(ev.missingInputs, `${spec.id} ${wk} missing`).toEqual([]);
+        expect(ev.collisions, `${spec.id} ${wk} collisions`).toEqual([]);
+        expect(ev.cones.left.valid, `${spec.id} ${wk} left cone`).toBe(true);
+        expect(ev.cones.right.valid, `${spec.id} ${wk} right cone`).toBe(true);
+        expect(ev.spokeModel.valid, `${spec.id} ${wk} spokeModel`).toBe(true);
+        expect(ev.chicagoScrews.valid, `${spec.id} ${wk} chicagoScrews`).toBe(true);
+        expect(ev.unverifiedEstimates.length, `${spec.id} ${wk} estimates`).toBeGreaterThan(20);
+        expect(ev.exportGate.requiresEstimateAck).toBe(true);
+        expect(ev.exportGate.canExport).toBe(false);
+
+        const evAck = evaluateWheel(w, 1, true, true);
+        expect(evAck.exportGate.canExport, `${spec.id} ${wk} acked export`).toBe(true);
+      }
+    }
+
+    // Verify 1-step Undo reverts a Quick-Fill baseline load back to blank
+    const store = new ProjectStore(createBlankProject());
+    expect(store.project.wheels.rear.hub.old.value).toBeNull();
+    store.commit('Load 650b Boost (Rear)', d => {
+      d.wheels.rear = buildWheelBaseline('650b-boost-disc-25', 'rear');
+      d.estimatesAcknowledged = false;
+    });
+    expect(store.project.wheels.rear.hub.old.value).toBe(148);
+    expect(store.project.wheels.rear.hub.old.provenance).toBe('standard-estimate');
+    expect(store.undo()).toBe(true);
+    expect(store.project.wheels.rear.hub.old.value).toBeNull();
+    expect(store.project.wheels.rear.hub.old.provenance).toBe('unset');
   });
 });
 

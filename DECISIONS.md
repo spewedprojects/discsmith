@@ -55,7 +55,8 @@ This document records the key mathematical, geometric, architectural, and UX dec
     - Disc mount (`6-bolt` ISO 44 mm BCD vs `centerlock` internal/external lockring) + hub OLD (`100/110/130/135/142/148`) → nominal rotor plane (`~15.4 / ~20.4 mm` SRAM spec) & minimum `r_L`.
     - ISO 5775 wheel size (`622 / 584 / 559`) + rim depth → approximate `innerRimDiameter` & `ERD`.
     - Cassette teeth count / freehub standard (`HG Road`, `HG MTB`, `Micro Spline`, `XD`, `XDR`) → approximate largest cog tip diameter & nominal inboard cassette plane.
-  - Keep non-derivable dimensions (`caliper.inboardFaceFromLeftLocknut`, `rim.rimWidthAtContact`, `rim.spokeBedOffset`) strictly manual.
+  - Keep non-derivable dimensions (`caliper.inboardFaceFromLeftLocknut`, `rim.rimWidthAtContact`, `rim.spokeBedOffset`) strictly manual when using individual smart-estimate buttons.
+  - Provide an explicit, opt-in **Quick-Fill Best-Guess Baseline** loader (`WHEEL_BASELINES` / `buildWheelBaseline()` covering 5 common wheel sizes & disciplines: 700c Road Aero Disc 50 mm, 700c Road Rim-Brake 40 mm, 700c/29" Gravel Disc 30 mm, 650b/27.5" Boost Disc 25 mm, and 26" MTB/Commuter Disc 25 mm) for either the active wheel or both Front & Rear. Startup remains 100% blank (ADR-002), every field populated by Quick-Fill is explicitly tagged `'standard-estimate'` (never `'measured'`), `estimatesAcknowledged` resets to `false`, and the entire load is a single Undoable `ProjectStore` commit (`Ctrl/Cmd+Z`).
   - Typing any manual value always overrides and flips provenance to `'measured'`. Unverified `'standard-estimate'` values block export unless individually verified (`✓`) or explicitly acknowledged (`estimatesAcknowledged`).
   - Support lossless backwards-compatible import of legacy `discsmith-project-v1` JSON files into `discsmith-project-v2`.
 

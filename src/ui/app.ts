@@ -3,9 +3,11 @@ import {
   FREEHUB_SPECS,
   HUB_OLD_PRESETS,
   RIM_DEPTH_PRESETS,
+  WHEEL_BASELINES,
   autoNestItemList,
   autoNestMaxDiscs,
   buildSpokePreview3D,
+  buildWheelBaseline,
   computeDiscMountEstimate,
   computeRimEstimateFromBSDAndDepth,
   computeSensitivity1mm,
@@ -16,7 +18,8 @@ import {
   getTracked,
   runSelfTests,
   tracked,
-  withTracked
+  withTracked,
+  type WheelBaselineId
 } from '../math';
 import { ProjectStore, parseAndMigrateProject } from '../state';
 import {
@@ -59,6 +62,7 @@ import { attachSheetCanvasEvents, drawSheetCanvas, type SheetSelection } from '.
 
 interface UiState {
   activeTab: TabId;
+  selectedBaseline: WheelBaselineId;
   flatPreviewSide: FlatPreviewSide;
   sheetSelection: SheetSelection;
   sheetNestInfo: string | null;
@@ -104,6 +108,7 @@ export function mountApp(root: HTMLElement): void {
   const store = new ProjectStore();
   const ui: UiState = {
     activeTab: 'cone',
+    selectedBaseline: '700c-aero-disc-50',
     flatPreviewSide: 'left',
     sheetSelection: { id: null, kind: null },
     sheetNestInfo: null,
@@ -244,9 +249,31 @@ export function mountApp(root: HTMLElement): void {
       `<button type="button" class="chip" data-action="apply-hub-preset" data-id="${p.id}">${esc(p.label)}</button>`
     ).join('');
 
+    const selectedSpec = WHEEL_BASELINES.find(b => b.id === ui.selectedBaseline) ?? WHEEL_BASELINES[0]!;
+
     return `
       <div class="grid-workbench">
         <div>
+          <div class="card" style="border-color:#93c5fd; background:linear-gradient(180deg,#f8fbff 0%,#ffffff 100%)">
+            <div class="card-header">
+              <h2><span class="label-main">Quick-Fill Best-Guess Baseline${infoBtnHTML('quickFill.baseline', 'Quick-Fill Best-Guess Baseline')}</span></h2>
+              <span class="badge warn">Opt-in · Undoable</span>
+            </div>
+            <div class="field" style="margin-bottom:8px">
+              <label><span>Pick a Wheel Size &amp; Discipline</span></label>
+              <div class="input-row">
+                <select id="baseline-select" data-baseline-select>
+                  ${WHEEL_BASELINES.map(b => `<option value="${b.id}" ${b.id === ui.selectedBaseline ? 'selected' : ''}>${esc(b.label)}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <div class="muted" id="baseline-summary" style="font-size:11.5px; margin-bottom:10px">${esc(selectedSpec.summary)} Every field loads tagged <code>Estimate</code> so you can tweak only what differs on your bike.</div>
+            <div class="split-bar">
+              <button type="button" class="primary" data-action="load-baseline-wheel">Load Best-Guess (${wName})</button>
+              <button type="button" data-action="load-baseline-both">Load Front &amp; Rear</button>
+            </div>
+          </div>
+
           <div class="card">
             <div class="card-header">
               <h2>${wName} — Brake &amp; Smart Estimates</h2>
@@ -1153,6 +1180,15 @@ export function mountApp(root: HTMLElement): void {
 
   document.addEventListener('change', e => {
     const el = e.target as HTMLInputElement | HTMLSelectElement;
+    if (el.matches('[data-baseline-select]')) {
+      ui.selectedBaseline = el.value as WheelBaselineId;
+      const spec = WHEEL_BASELINES.find(b => b.id === ui.selectedBaseline);
+      const sumEl = document.getElementById('baseline-summary');
+      if (sumEl && spec) {
+        sumEl.innerHTML = `${esc(spec.summary)} Every field loads tagged <code>Estimate</code> so you can tweak only what differs on your bike.`;
+      }
+      return;
+    }
     if (el.matches('[data-proj-toggle="estimatesAcknowledged"]')) {
       store.commit('Toggle Estimate Acknowledgment', d => { d.estimatesAcknowledged = (el as HTMLInputElement).checked; });
       renderApp();
@@ -1227,6 +1263,39 @@ export function mountApp(root: HTMLElement): void {
       case 'undo': if (store.undo()) renderApp(); break;
       case 'redo': if (store.redo()) renderApp(); break;
       case 'set-tab': ui.activeTab = val as TabId; ui.notice = null; renderApp(); break;
+      case 'load-baseline-wheel': {
+        const spec = WHEEL_BASELINES.find(b => b.id === ui.selectedBaseline) ?? WHEEL_BASELINES[0]!;
+        const wk = store.project.activeWheel;
+        const wLbl = wk === 'front' ? 'Front' : 'Rear';
+        store.commit(`Load ${spec.shortLabel} (${wLbl})`, d => {
+          d.wheels[wk] = buildWheelBaseline(spec.id, wk);
+          d.estimatesAcknowledged = false;
+          if (d.sheet.cuttingGap === null) d.sheet.cuttingGap = mm(5);
+          if (d.sheet.edgeMargin === null) d.sheet.edgeMargin = mm(10);
+        });
+        ui.notice = {
+          kind: 'info',
+          text: `Loaded "${spec.shortLabel}" best-guess baseline into ${wLbl} wheel. All fields are tagged Estimate — adjust any value you measure (or press Undo to revert).`
+        };
+        renderApp();
+        break;
+      }
+      case 'load-baseline-both': {
+        const spec = WHEEL_BASELINES.find(b => b.id === ui.selectedBaseline) ?? WHEEL_BASELINES[0]!;
+        store.commit(`Load ${spec.shortLabel} (Front & Rear)`, d => {
+          d.wheels.front = buildWheelBaseline(spec.id, 'front');
+          d.wheels.rear = buildWheelBaseline(spec.id, 'rear');
+          d.estimatesAcknowledged = false;
+          if (d.sheet.cuttingGap === null) d.sheet.cuttingGap = mm(5);
+          if (d.sheet.edgeMargin === null) d.sheet.edgeMargin = mm(10);
+        });
+        ui.notice = {
+          kind: 'info',
+          text: `Loaded "${spec.shortLabel}" best-guess baseline into BOTH Front and Rear wheels. All fields are tagged Estimate — adjust any value you measure (or press Undo to revert).`
+        };
+        renderApp();
+        break;
+      }
       case 'set-wheel': store.commit(`Switch to ${val} wheel`, d => { d.activeWheel = val as WheelKey; }, { skipHistory: true }); renderApp(); break;
       case 'set-brake': store.commit('Set Brake Type', d => { d.wheels[d.activeWheel].brakeType = val as 'disc' | 'rim'; }); renderApp(); break;
       case 'set-disc-mount': store.commit('Set Disc Mount', d => { d.wheels[d.activeWheel].hub.discMount = val as DiscMountType; }); renderApp(); break;

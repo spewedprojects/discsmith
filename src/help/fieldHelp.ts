@@ -534,5 +534,10 @@ export const FIELD_HELP: Record<FieldPath, FieldHelpEntry> = {
   'export.pdfOpts': {
     title: '1:1 Tiled PDF Settings',
     what: 'Slices oversized wheel patterns onto overlapping A4/Letter/A3 pages. Page 1 always contains a 100.0 × 100.0 mm calibration square to confirm 100% print scale before taping!'
+  },
+  'quickFill.baseline': {
+    title: 'Quick-Fill Best-Guess Baseline',
+    what: 'Loads a complete, realistic, collision-free set of starting measurements for your chosen wheel size (700c/29", 650b/27.5", or 26") across EVERY field — hub, rim, spokes, brakes, cassette, valve, seam, and Chicago screws — so you can tweak from real numbers instead of starting from blank.',
+    measure: 'Every loaded field is clearly flagged "Estimate" (never hidden). Edit any field with your caliper measurement to flip it to "Measured", or click Undo (Ctrl+Z) to revert in one step.'
   }
 };

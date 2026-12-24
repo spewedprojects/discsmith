@@ -348,4 +348,5 @@ export type FieldPath =
   | 'sheet.cuttingGap'
   | 'sheet.edgeMargin'
   | 'export.scope'
-  | 'export.pdfOpts';
+  | 'export.pdfOpts'
+  | 'quickFill.baseline';
