@@ -65,3 +65,11 @@ This document records the key mathematical, geometric, architectural, and UX dec
 ## ADR-010: Multi-Strategy 2D Non-Convex Sheet Auto-Nester
 - **Decision**: Evaluate sheet collisions using exact non-convex polygon distance (supporting annular sectors with removed wedges, conformal strips, circles, and circular/rectangular cut-outs) and run multiple auto-nesting strategies (Hex-X, Hex-Y, Orthogonal Grid, Wedge-Interlock) picking the highest non-overlapping piece count.
 - **Rationale**: Bounding-box or naive circle checks either miss wedge interlocking opportunities or produce false positives around cut-outs; exact polygon verification guarantees zero overlaps before export.
+
+## ADR-011: Plain-English `i` Tooltip Guide + Live Partial 3D Spoke Preview
+- **Decision**:
+  1. Attach a plain-English `i` info button next to every single form field and key toggle across the app, opening a viewport-clamped floating popover (`#field-info-popover`) on desktop hover, keyboard focus, or mobile tap. Entries explain *what* the part is in everyday words, *how to measure it*, *typical ranges*, and include inline mini-SVG diagrams for hub/flange/OLD/CTF/LTF/rim/crosses/standoff concepts, plus a direct jump to the full Measuring Guide tab.
+  2. Add a separate pure helper `buildSpokePreview3D(wheel, derived)` inside `<script id="discsmith-math">` strictly for immediate live 3D rendering as the user types spoke count, crosses, lacing style, PCD, ERD, or flange thickness — even before all other dimensions are complete.
+- **Rationale**:
+  - Wheel-building jargon (`PCD`, `flange thickness`, `OLD`, `CTF`, `LTF`, `ERD`) is intimidating on a dense form; hover/tap popovers keep the form visually clean while explaining every dimension right where the user needs it.
+  - Keeping `buildSpokePreview3D` strictly separate from `buildSpokeModel3D` and `exportGate` preserves ADR-002 (zero hidden defaults for calculations or exports) while giving instant tactile visual feedback on every keystroke, clearly flagging preview-only stand-ins with dashed lines and a yellow HUD readout.

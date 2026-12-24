@@ -266,3 +266,63 @@ test('Embedded <script id="discsmith-app"> parses with zero syntax errors', () =
   assert.ok(match, 'Could not locate <script id="discsmith-app"> inside index.html');
   assert.doesNotThrow(() => new vm.Script(match[1], { filename: 'index.html#discsmith-app' }));
 });
+
+test('Live 3D spoke preview updates immediately as spokes and crosses are entered (without affecting exportGate)', () => {
+  const p = M.createBlankProject();
+  const w = p.wheels.rear;
+
+  // Before spoke count: inactive
+  const p0 = M.buildSpokePreview3D(w, M.deriveHubAndRimGeometry(w, 1));
+  assert.equal(p0.active, false);
+
+  // As soon as user enters ONLY spoke count = 24, 24 preview spokes render immediately!
+  w.spokes.count = 24;
+  const d1 = M.deriveHubAndRimGeometry(w, 1);
+  const p1 = M.buildSpokePreview3D(w, d1);
+  assert.equal(p1.active, true);
+  assert.equal(p1.isExact, false);
+  assert.equal(p1.spokes.length, 24);
+  assert.ok(p1.previewOnlyFields.length > 0, 'Must clearly track preview stand-in fields');
+  // Export gate must STILL block strictly!
+  const evStrict = M.evaluateWheel(w, 1, true);
+  assert.equal(evStrict.exportGate.canExport, false);
+  assert.equal(evStrict.spokeModel.valid, false);
+
+  // Adding crossesLeft = 2 immediately updates Left spoke angle while Right stays preview radial
+  w.spokes.crossesLeft = 2;
+  const p2 = M.buildSpokePreview3D(w, d1);
+  approx(p2.alphaLeft, (720 * 2) / 24, 1e-9, 'Live Left angle 720*2/24 = 60 deg');
+  approx(p2.alphaRight, 0, 1e-9, 'Right angle still 0 until set');
+  assert.equal(p2.spokes.find(s => s.side === 'left').isSideCrossSet, true);
+  assert.equal(p2.spokes.find(s => s.side === 'right').isSideCrossSet, false);
+
+  // Odd custom spoke count (e.g. 21) previews cleanly without throwing
+  w.spokes.count = 21;
+  const pOdd = M.buildSpokePreview3D(w, d1);
+  assert.equal(pOdd.spokes.length, 21);
+
+  // Full valid wheel flips preview isExact === true
+  const full = makeReferenceDiscWheel();
+  const pFull = M.buildSpokePreview3D(full, M.deriveHubAndRimGeometry(full, 1));
+  assert.equal(pFull.isExact, true);
+  assert.equal(pFull.previewOnlyFields.length, 0);
+  assert.equal(pFull.spokes.length, 28);
+});
+
+test('Every form field in index.html has a matching plain-English FIELD_HELP tooltip entry', () => {
+  const html = fs.readFileSync(indexPath, 'utf8');
+  const helpBlockMatch = html.match(/const FIELD_HELP = \{([\s\S]*?)\n  \};/);
+  assert.ok(helpBlockMatch, 'FIELD_HELP dictionary must exist');
+  const helpKeys = new Set([...helpBlockMatch[1].matchAll(/^\s*'([^']+)':\s*\{/gm)].map(m => m[1]));
+
+  const numPaths = [...html.matchAll(/numFieldHTML\(\{[^}]*path:\s*'([^']+)'/g)].map(m => m[1]);
+  assert.ok(numPaths.length >= 30, `Expected >= 30 numFieldHTML fields, found ${numPaths.length}`);
+  for (const p of numPaths) {
+    assert.ok(helpKeys.has(p), `Missing FIELD_HELP entry for field "${p}"`);
+  }
+
+  const explicitHelp = [...html.matchAll(/infoBtnHTML\('([^']+)'/g)].map(m => m[1]);
+  for (const k of explicitHelp) {
+    assert.ok(helpKeys.has(k), `Missing FIELD_HELP entry for info button "${k}"`);
+  }
+});

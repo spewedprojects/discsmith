@@ -257,13 +257,125 @@ main.workspace {
   justify-content: space-between;
   gap: 6px;
 }
-.prov {
+.label-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.info-btn {
+  width: 17px;
+  height: 17px;
+  min-height: 17px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #94a3b8;
+  background: #f8fafc;
+  color: #475569;
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-weight: 700;
+  font-size: 11px;
+  line-height: 1;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: help;
+}
+.info-btn:hover, .info-btn:focus-visible, .info-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+  outline: none;
+  box-shadow: 0 0 0 2.5px rgba(29, 78, 216, 0.18);
+}
+#field-info-popover {
+  position: fixed;
+  z-index: 200;
+  width: min(330px, calc(100vw - 20px));
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid #334155;
+  border-radius: 10px;
+  padding: 12px 13px;
+  box-shadow: 0 18px 40px rgba(2, 6, 23, 0.45);
+  font-size: 12.5px;
+  line-height: 1.48;
+  pointer-events: auto;
+  overflow-y: auto;
+  display: none;
+}
+#field-info-popover.open { display: block; }
+#field-info-popover .pop-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  margin: 0 20px 6px 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#field-info-popover .pop-close {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.18);
+  color: #e2e8f0;
+  font-size: 12px;
+}
+#field-info-popover .pop-close:hover { background: rgba(255,255,255,0.2); }
+#field-info-popover .pop-sec { margin-top: 7px; }
+#field-info-popover .pop-tag {
   font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #93c5fd;
+  display: block;
+  margin-bottom: 1px;
+}
+#field-info-popover .pop-svg {
+  margin-top: 8px;
+  background: #ffffff;
+  border-radius: 6px;
+  padding: 4px;
+  border: 1px solid #475569;
+}
+#field-info-popover .pop-svg svg { display: block; width: 100%; height: auto; }
+#field-info-popover .pop-link {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: rgba(59,130,246,0.18);
+  border: 1px solid rgba(147,197,253,0.45);
+  color: #bfdbfe;
+  font-size: 11.5px;
+  padding: 3px 9px;
+  min-height: 26px;
+  border-radius: 999px;
+}
+#field-info-popover .pop-link:hover { background: rgba(59,130,246,0.32); color: #fff; }
+.sticky-pane { position: static; }
+@media (min-width: 1025px) {
+  .sticky-pane { position: sticky; top: 106px; }
+}
+.prov {
+  font-size: 9.5px;
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 999px;
   text-transform: uppercase;
   letter-spacing: 0.03em;
+  flex-shrink: 0;
+  opacity: 0.85;
 }
 .prov.unset { background: #f3f4f6; color: #6b7280; }
 .prov.prefilled { background: var(--warn-soft); color: var(--warn); }
@@ -458,6 +570,7 @@ table.data-table tr.row-ok td { background: #f8fffb; }
 </head>
 <body>
 <div id="app-root"></div>
+<div id="field-info-popover" role="tooltip" aria-hidden="true"></div>
 
 <script id="discsmith-math">
 /**
@@ -1279,6 +1392,124 @@ table.data-table tr.row-ok td { background: #f8fffb; }
       spokes,
       summary: summaryBySide,
       formulas
+    };
+  }
+
+  /**
+   * Build a LIVE 3D spoke preview even when some hub/rim/spoke inputs are still blank.
+   * NEVER used for exportGate or clearance math — strictly for immediate visual feedback
+   * while the user types spoke counts, crosses, lacing style, PCD, ERD, or flange thickness.
+   * Tracks every dimension using a temporary visual stand-in in `previewOnlyFields[]`.
+   */
+  function buildSpokePreview3D(wheel, derived) {
+    const sp = wheel.spokes;
+    const hub = wheel.hub;
+    const rim = wheel.rim;
+    const previewOnlyFields = [];
+
+    // Need at least a spoke count >= 2 to draw spokes
+    const rawN = isNum(sp.count) ? Math.floor(sp.count) : 0;
+    if (rawN < 2) {
+      return { active: false, isExact: false, previewOnlyFields: ['spokes.count'], spokes: [], flangeRLeft: 29, flangeRRight: 29, ctfLeft: 33, ctfRight: 20, rimR: 280, old: 135, zNipple: 0 };
+    }
+    const N = Math.min(rawN, 72); // guard against accidental huge typing like 320
+    const leftCount = Math.ceil(N / 2);
+    const rightCount = Math.floor(N / 2);
+
+    const old = isNum(hub.old) && hub.old > 0 ? hub.old : (previewOnlyFields.push('Hub OLD'), wheel.key === 'front' ? 100 : 135);
+    const ctfLeft = isNum(derived.ctfLeft) && derived.ctfLeft > 0 ? derived.ctfLeft : (previewOnlyFields.push('Left CTF'), old * 0.25);
+    const ctfRight = isNum(derived.ctfRight) && derived.ctfRight > 0 ? derived.ctfRight : (previewOnlyFields.push('Right CTF'), wheel.key === 'front' ? old * 0.25 : old * 0.14);
+    const pcdLeft = isNum(hub.pcdLeft) && hub.pcdLeft > 0 ? hub.pcdLeft : (previewOnlyFields.push('Left PCD'), 58);
+    const pcdRight = isNum(hub.pcdRight) && hub.pcdRight > 0 ? hub.pcdRight : (previewOnlyFields.push('Right PCD'), 58);
+    const flangeThickness = isNum(hub.flangeThickness) && hub.flangeThickness >= 0 ? hub.flangeThickness : (previewOnlyFields.push('Flange Thickness'), 0);
+    const spokeDiameter = isNum(sp.spokeDiameter) && sp.spokeDiameter > 0 ? sp.spokeDiameter : (previewOnlyFields.push('Spoke Dia'), 2.0);
+    const rimR = isNum(rim.erd) && rim.erd > 0
+      ? rim.erd / 2
+      : (isNum(rim.innerRimDiameter) && rim.innerRimDiameter > 0
+        ? (previewOnlyFields.push('ERD'), rim.innerRimDiameter / 2 + 3)
+        : (previewOnlyFields.push('ERD'), 280));
+    const zNipple = isNum(rim.spokeBedOffset) ? rim.spokeBedOffset : 0;
+    const crossesLeftSet = isNum(sp.crossesLeft) && sp.crossesLeft >= 0;
+    const crossesRightSet = isNum(sp.crossesRight) && sp.crossesRight >= 0;
+    const crossesLeft = crossesLeftSet ? sp.crossesLeft : (previewOnlyFields.push('Left Crosses'), 0);
+    const crossesRight = crossesRightSet ? sp.crossesRight : (previewOnlyFields.push('Right Crosses'), 0);
+
+    const valveAngle = isNum(wheel.clearance.valve.angleDeg) ? wheel.clearance.valve.angleDeg : 0;
+    const stepAll = 360 / N;
+    const alphaLeft = (720 * crossesLeft) / N;
+    const alphaRight = (720 * crossesRight) / N;
+    const elbowAxialShift = flangeThickness / 2 + spokeDiameter / 2;
+
+    const spokes = [];
+    for (const sideKey of ['left', 'right']) {
+      const count = sideKey === 'left' ? leftCount : rightCount;
+      if (count <= 0) continue;
+      const sideSign = sideKey === 'left' ? -1 : 1;
+      const flangeR = (sideKey === 'left' ? pcdLeft : pcdRight) / 2;
+      const ctf = sideKey === 'left' ? ctfLeft : ctfRight;
+      const alpha = sideKey === 'left' ? alphaLeft : alphaRight;
+      const sideStep = 360 / count;
+      const sideRimBaseOffset = valveAngle + (sideKey === 'left' ? stepAll * 0.5 : stepAll * 1.5);
+      const sideExactCross = sideKey === 'left' ? crossesLeftSet : crossesRightSet;
+
+      for (let i = 0; i < count; i++) {
+        const dirSign = (i % 2 === 0) ? 1 : -1;
+        const rimAngleDeg = normDeg(sideRimBaseOffset + i * sideStep);
+        const flangeAngleDeg = normDeg(rimAngleDeg - dirSign * alpha);
+
+        let exitShift = 0;
+        let headType = 'centerline';
+        if (flangeThickness > 0) {
+          if (sp.lacingStyle === 'heads-in') {
+            exitShift = elbowAxialShift;
+            headType = 'heads-in (outboard shaft)';
+          } else if (sp.lacingStyle === 'heads-out') {
+            exitShift = -elbowAxialShift;
+            headType = 'heads-out (inboard shaft)';
+          } else {
+            exitShift = (i % 2 === 0) ? elbowAxialShift : -elbowAxialShift;
+            headType = (i % 2 === 0) ? 'heads-in (outboard shaft)' : 'heads-out (inboard shaft)';
+          }
+        }
+
+        const zA = sideSign * (ctf + exitShift);
+        const aRad = flangeAngleDeg * DEG;
+        const bRad = rimAngleDeg * DEG;
+        spokes.push({
+          id: `${sideKey[0].toUpperCase()}${i + 1}`,
+          side: sideKey,
+          index: i,
+          direction: dirSign > 0 ? 'leading' : 'trailing',
+          headType,
+          isPreview: previewOnlyFields.length > 0 || !sideExactCross,
+          isSideCrossSet: sideExactCross,
+          flangeAngleDeg,
+          rimAngleDeg,
+          flangeToRimAngleDeg: alpha,
+          A: { x: flangeR * Math.sin(aRad), y: flangeR * Math.cos(aRad), z: zA },
+          B: { x: rimR * Math.sin(bRad), y: rimR * Math.cos(bRad), z: zNipple }
+        });
+      }
+    }
+
+    return {
+      active: true,
+      isExact: previewOnlyFields.length === 0 && rawN >= 4 && rawN % 2 === 0,
+      count: N,
+      alphaLeft,
+      alphaRight,
+      crossesLeftSet,
+      crossesRightSet,
+      spokeDiameter,
+      flangeRLeft: pcdLeft / 2,
+      flangeRRight: pcdRight / 2,
+      ctfLeft,
+      ctfRight,
+      rimR,
+      old,
+      zNipple,
+      previewOnlyFields,
+      spokes
     };
   }
 
@@ -3715,6 +3946,7 @@ table.data-table tr.row-ok td { background: #f8fffb; }
     mapFlatPointTo3D,
     deriveHubAndRimGeometry,
     buildSpokeModel3D,
+    buildSpokePreview3D,
     solveSpokeAtRadius,
     segmentToSegmentDistance3D,
     computeSpokeClearances,
@@ -3847,10 +4079,583 @@ table.data-table tr.row-ok td { background: #f8fffb; }
   }
 
   // =========================================================================
-  // FORM FIELD BUILDER (WITH PROVENANCE & UNIT BADGE)
+  // PLAIN-ENGLISH FIELD GUIDE DICTIONARY ('i' HOVER/TAP TOOLTIPS + MINI SVGs)
+  // =========================================================================
+  const MINI_SVGS = {
+    old: `<svg viewBox="0 0 260 88" xmlns="http://www.w3.org/2000/svg">
+      <rect width="260" height="88" fill="#fff"/>
+      <rect x="35" y="38" width="190" height="12" rx="2" fill="#cbd5e1" stroke="#334155"/>
+      <rect x="78" y="16" width="8" height="56" rx="1" fill="#93c5fd" stroke="#1d4ed8"/>
+      <rect x="158" y="16" width="8" height="56" rx="1" fill="#fca5a5" stroke="#dc2626"/>
+      <line x1="35" y1="10" x2="35" y2="78" stroke="#0f172a" stroke-width="2"/>
+      <line x1="225" y1="10" x2="225" y2="78" stroke="#0f172a" stroke-width="2"/>
+      <line x1="35" y1="78" x2="225" y2="78" stroke="#1d4ed8" stroke-width="2"/>
+      <text x="130" y="74" text-anchor="middle" font-family="monospace" font-size="9.5" font-weight="700" fill="#1d4ed8">OLD (locknut outer to outer)</text>
+      <text x="35" y="9" text-anchor="middle" font-family="sans-serif" font-size="7.5" fill="#475569">L locknut</text>
+      <text x="225" y="9" text-anchor="middle" font-family="sans-serif" font-size="7.5" fill="#475569">R locknut</text>
+    </svg>`,
+    flange: `<svg viewBox="0 0 260 88" xmlns="http://www.w3.org/2000/svg">
+      <rect width="260" height="88" fill="#fff"/>
+      <circle cx="62" cy="44" r="30" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2"/>
+      <circle cx="62" cy="44" r="24" fill="none" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="3,2"/>
+      <circle cx="62" cy="20" r="2.2" fill="#0f172a"/><circle cx="86" cy="44" r="2.2" fill="#0f172a"/>
+      <circle cx="62" cy="68" r="2.2" fill="#0f172a"/><circle cx="38" cy="44" r="2.2" fill="#0f172a"/>
+      <circle cx="62" cy="44" r="9" fill="#94a3b8" stroke="#334155"/>
+      <line x1="38" y1="44" x2="86" y2="44" stroke="#dc2626" stroke-width="1.5"/>
+      <text x="62" y="83" text-anchor="middle" font-family="monospace" font-size="8.5" font-weight="700" fill="#dc2626">PCD = spoke-hole circle Ø</text>
+      <rect x="165" y="16" width="12" height="56" rx="1" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.5"/>
+      <rect x="145" y="38" width="52" height="12" fill="#cbd5e1" stroke="#334155"/>
+      <line x1="165" y1="10" x2="177" y2="10" stroke="#0f766e" stroke-width="2"/>
+      <text x="200" y="13" font-family="monospace" font-size="8" font-weight="700" fill="#0f766e">Thickness</text>
+      <text x="171" y="83" text-anchor="middle" font-family="sans-serif" font-size="8" fill="#475569">Side view of flange</text>
+    </svg>`,
+    ctfLtf: `<svg viewBox="0 0 260 88" xmlns="http://www.w3.org/2000/svg">
+      <rect width="260" height="88" fill="#fff"/>
+      <line x1="130" y1="8" x2="130" y2="74" stroke="#94a3b8" stroke-dasharray="3,2"/>
+      <text x="130" y="9" text-anchor="middle" font-family="sans-serif" font-size="7.5" fill="#64748b">Hub centre</text>
+      <rect x="30" y="34" width="200" height="12" rx="2" fill="#e2e8f0" stroke="#334155"/>
+      <rect x="76" y="18" width="8" height="44" fill="#93c5fd" stroke="#1d4ed8"/>
+      <rect x="162" y="18" width="8" height="44" fill="#fca5a5" stroke="#dc2626"/>
+      <line x1="30" y1="66" x2="80" y2="66" stroke="#475569" stroke-width="1.8"/>
+      <text x="55" y="79" text-anchor="middle" font-family="monospace" font-size="8.5" font-weight="700" fill="#475569">LTF_L</text>
+      <line x1="80" y1="66" x2="130" y2="66" stroke="#1d4ed8" stroke-width="2"/>
+      <text x="105" y="79" text-anchor="middle" font-family="monospace" font-size="8.5" font-weight="700" fill="#1d4ed8">CTF_L</text>
+      <line x1="130" y1="66" x2="166" y2="66" stroke="#dc2626" stroke-width="2"/>
+      <text x="148" y="79" text-anchor="middle" font-family="monospace" font-size="8.5" font-weight="700" fill="#dc2626">CTF_R</text>
+      <line x1="166" y1="66" x2="230" y2="66" stroke="#475569" stroke-width="1.8"/>
+      <text x="198" y="79" text-anchor="middle" font-family="monospace" font-size="8.5" font-weight="700" fill="#475569">LTF_R</text>
+    </svg>`,
+    rim: `<svg viewBox="0 0 260 92" xmlns="http://www.w3.org/2000/svg">
+      <rect width="260" height="92" fill="#fff"/>
+      <path d="M 92 14 L 168 14 L 158 64 Q 130 74 102 64 Z" fill="#f1f5f9" stroke="#334155" stroke-width="1.8"/>
+      <line x1="104" y1="48" x2="156" y2="48" stroke="#1d4ed8" stroke-width="1.8"/>
+      <text x="130" y="43" text-anchor="middle" font-family="monospace" font-size="8" font-weight="700" fill="#1d4ed8">Width at R</text>
+      <line x1="78" y1="14" x2="78" y2="69" stroke="#334155" stroke-width="1.6"/>
+      <text x="73" y="44" text-anchor="end" font-family="monospace" font-size="8" font-weight="700" fill="#334155">Depth</text>
+      <line x1="176" y1="48" x2="176" y2="69" stroke="#0f766e" stroke-width="1.8"/>
+      <text x="181" y="61" font-family="monospace" font-size="8" font-weight="700" fill="#0f766e">Overlap</text>
+      <line x1="104" y1="48" x2="82" y2="88" stroke="#2563eb" stroke-width="2.5"/>
+      <line x1="156" y1="48" x2="178" y2="88" stroke="#dc2626" stroke-width="2.5"/>
+      <circle cx="130" cy="65" r="3" fill="#d97706"/>
+      <text x="130" y="85" text-anchor="middle" font-family="sans-serif" font-size="7.5" fill="#b45309">Spoke nipple (ERD)</text>
+    </svg>`,
+    crosses: `<svg viewBox="0 0 260 88" xmlns="http://www.w3.org/2000/svg">
+      <rect width="260" height="88" fill="#fff"/>
+      <circle cx="48" cy="44" r="34" fill="none" stroke="#94a3b8" stroke-width="2"/>
+      <circle cx="48" cy="44" r="8" fill="#dbeafe" stroke="#1d4ed8"/>
+      <line x1="48" y1="36" x2="48" y2="10" stroke="#1d4ed8" stroke-width="1.4"/>
+      <line x1="55" y1="44" x2="82" y2="44" stroke="#1d4ed8" stroke-width="1.4"/>
+      <line x1="48" y1="52" x2="48" y2="78" stroke="#1d4ed8" stroke-width="1.4"/>
+      <line x1="41" y1="44" x2="14" y2="44" stroke="#1d4ed8" stroke-width="1.4"/>
+      <text x="48" y="86" text-anchor="middle" font-family="monospace" font-size="7.5" font-weight="700" fill="#1d4ed8">0x (radial)</text>
+      <circle cx="135" cy="44" r="34" fill="none" stroke="#94a3b8" stroke-width="2"/>
+      <circle cx="135" cy="44" r="8" fill="#dbeafe" stroke="#1d4ed8"/>
+      <line x1="135" y1="36" x2="162" y2="23" stroke="#1d4ed8" stroke-width="1.4"/>
+      <line x1="142" y1="40" x2="112" y2="23" stroke="#dc2626" stroke-width="1.4"/>
+      <text x="135" y="86" text-anchor="middle" font-family="monospace" font-size="7.5" font-weight="700" fill="#1d4ed8">2x (crosses 2)</text>
+      <circle cx="218" cy="44" r="34" fill="none" stroke="#94a3b8" stroke-width="2"/>
+      <circle cx="218" cy="44" r="8" fill="#dbeafe" stroke="#1d4ed8"/>
+      <line x1="212" y1="38" x2="251" y2="44" stroke="#1d4ed8" stroke-width="1.4"/>
+      <line x1="224" y1="38" x2="185" y2="44" stroke="#dc2626" stroke-width="1.4"/>
+      <text x="218" y="86" text-anchor="middle" font-family="monospace" font-size="7.5" font-weight="700" fill="#1d4ed8">3x (tangential)</text>
+    </svg>`,
+    standoff: `<svg viewBox="0 0 260 80" xmlns="http://www.w3.org/2000/svg">
+      <rect width="260" height="80" fill="#fff"/>
+      <rect x="62" y="16" width="12" height="52" fill="#bfdbfe" stroke="#1d4ed8" stroke-width="1.5"/>
+      <line x1="68" y1="10" x2="68" y2="74" stroke="#1d4ed8" stroke-dasharray="3,2"/>
+      <line x1="106" y1="12" x2="165" y2="72" stroke="#0f766e" stroke-width="3"/>
+      <line x1="68" y1="24" x2="106" y2="24" stroke="#d97706" stroke-width="2"/>
+      <text x="87" y="19" text-anchor="middle" font-family="monospace" font-size="8" font-weight="700" fill="#b45309">Standoff</text>
+      <text x="155" y="28" font-family="sans-serif" font-size="8.5" fill="#0f766e">Plastic cover</text>
+      <text x="155" y="39" font-family="sans-serif" font-size="7.5" fill="#475569">0 = rests at flange</text>
+      <text x="155" y="49" font-family="sans-serif" font-size="7.5" fill="#475569">centre; + = pushed out</text>
+    </svg>`
+  };
+
+  const FIELD_HELP = {
+    'brakeType': {
+      title: 'Brake System (Disc vs. Rim)',
+      what: 'Choose how your bike stops. Disc brakes have a metal rotor bolted to the left side of the hub; rim brakes squeeze rubber pads against the outer edge of the rim.',
+      measure: 'Look at the wheel: metal disc near the hub = Disc Brake. Smooth flat braking strip on the rim edge = Rim Brake.'
+    },
+    'rim.rimDepth': {
+      title: 'Rim Depth (Profile Height)',
+      what: 'How tall the wheel rim is from the outer edge (where the tire sits) straight down to the inner point closest to the hub.',
+      measure: 'Hold a ruler across the side of the rim from the outer lip (excluding tire) to the innermost metal/carbon edge.',
+      typical: '20–30 mm (shallow), 40–60 mm (deep aero), 80 mm (TT).',
+      diagram: 'rim'
+    },
+    'rim.innerRimDiameter': {
+      title: 'Inner Rim Diameter (Measured)',
+      what: 'The straight-line width of the empty circle inside the rim — from the inner spoke-facing edge on one side, through the axle, to the opposite inner edge. This sets where your plastic disc starts overlapping the rim.',
+      measure: 'Measure across the very inside edge of the rim (not the tire) twice at 90° angles and average.',
+      typical: '700c rims: ~583 mm (25 mm deep) down to ~473 mm (80 mm deep).',
+      diagram: 'rim'
+    },
+    'rim.rimWidthAtContact': {
+      title: 'Rim Width Where Cover Touches',
+      what: 'The outside thickness (left-to-right width) of the rim right at the spot where your Left and Right plastic covers will rest.',
+      measure: 'Pinch calipers across the outer left and right sidewalls of the rim at radius R (the overlap line).',
+      typical: '21–28 mm on road/gravel rims; 28–35 mm on MTB rims.',
+      diagram: 'rim'
+    },
+    'rim.rimOverlap': {
+      title: 'Cover Overlap onto Rim',
+      what: 'How many millimeters the plastic disc climbs onto the flat side of the rim past its inner edge. Formula: R = InnerRimDia/2 + Overlap.',
+      measure: 'Choose how much flat rim surface you want the disc to sit on (for tape or clean flush fit). On rim-brake wheels, stay off the brake track!',
+      typical: '5–10 mm (never larger than rim depth).'
+    },
+    'rim.rimLateralOffset': {
+      title: 'Rim Lateral Body Offset',
+      what: 'How far the whole rim body is shifted left or right compared to the dead center of the hub locknuts. On almost every normal bike wheel, this is 0 because the rim is centered in the frame.',
+      measure: 'Enter 0 for a normal centered wheel. Only enter a non-zero number (e.g. +2 toward Right/chain side) if your frame intentionally uses an off-center dished rim.'
+    },
+    'rim.spokeBedOffset': {
+      title: 'Spoke-Bed Drilling Offset',
+      what: 'On some rims ("asymmetric rims"), the spoke holes are drilled slightly off-center (2–3 mm) to balance spoke tension. This shifts where the spoke ends sit in 3D, WITHOUT shifting the outer rim walls.',
+      measure: 'Check your rim spec or measure from the rim sidewall center to the spoke nipple line. Enter 0 for normal symmetric rims.',
+      diagram: 'rim'
+    },
+    'rim.erd': {
+      title: 'ERD — Effective Rim Diameter',
+      what: 'The circle diameter across the inside of the rim where the spoke ends (nipple tops) actually sit. Needed to draw accurate 3D spokes and calculate spoke clearances.',
+      measure: 'Thread two identical spokes into opposite rim holes until flush with the nipple slot, then measure the gap between them and add all three numbers (see Measuring Guide tab).',
+      typical: 'Usually 4–8 mm larger than Inner Rim Diameter.',
+      diagram: 'rim'
+    },
+    'rim.rimBrakeTrackHeight': {
+      title: 'Rim Brake Track Height',
+      what: 'The width of the smooth strip near the tire edge where rim brake pads rub. Your disc cover must stop before reaching this strip so brakes never hit plastic.',
+      measure: 'Use calipers on the machined aluminum or textured carbon braking band.',
+      typical: '9–12 mm.'
+    },
+    'hub.old': {
+      title: 'OLD — Over-Locknut Dimension',
+      what: 'The total outer width of your hub — the exact distance between the inside faces of your frame/fork dropouts where the hub rests (the two outermost nuts or end-caps on the axle).',
+      measure: 'Remove the wheel and measure straight across from the outer face of the Left end-cap/locknut to the outer face of the Right end-cap/locknut.',
+      typical: 'Front: 100 mm (or 110 Boost). Rear: 130 (road rim), 135 (QR disc), 142 (thru-axle), 148 (Boost).',
+      diagram: 'old'
+    },
+    'hub.flangeThickness': {
+      title: 'Flange Thickness',
+      what: 'A "flange" is the flat metal ring sticking out from each side of the hub with holes drilled around it for the spokes. Flange thickness is how thick that metal ring is side-to-side. It shifts alternating spoke elbows slightly inward/outboard.',
+      measure: 'Pinch calipers across the flat edge of the spoke-hole ring. Enter 0 if you just want a simple centerline spoke model.',
+      typical: '2.5–4.0 mm on most bicycle hubs.',
+      diagram: 'flange'
+    },
+    'hub.ctfLeft': {
+      title: 'Left CTF — Centre-to-Flange (Non-Drive Side)',
+      what: 'Side-to-side distance from the exact middle of the hub (halfway between locknuts) to the center of the LEFT spoke-hole ring (brake side / opposite the gears).',
+      measure: 'Easier method: switch to "From LTF" mode, measure from the Left locknut face to the Left flange, and DiscSmith subtracts it from OLD/2 automatically.',
+      typical: '30–38 mm (rear hubs have larger Left CTF than Right).',
+      diagram: 'ctfLtf'
+    },
+    'hub.ctfRight': {
+      title: 'Right CTF — Centre-to-Flange (Drive Side)',
+      what: 'Side-to-side distance from the exact middle of the hub to the center of the RIGHT spoke-hole ring (the side with the chain/cassette gears). Shorter on rear wheels to make room for gears.',
+      measure: 'Look up your hub spec, or switch to "From LTF" mode and measure directly from the Right locknut face to the Right flange.',
+      typical: '17–24 mm (rear) or 22–34 mm (front).',
+      diagram: 'ctfLtf'
+    },
+    'hub.ltfLeft': {
+      title: 'Left LTF — Locknut-to-Flange (Non-Drive Side)',
+      what: 'Distance from the Left outer hub end-cap/locknut face inward to the middle of the Left spoke flange. DiscSmith converts it to CTF = OLD/2 − LTF.',
+      measure: 'Lay a flat ruler across the Left end-cap and measure down with caliper depth rod to the center of the Left flange ring.',
+      typical: '30–40 mm.',
+      diagram: 'ctfLtf'
+    },
+    'hub.ltfRight': {
+      title: 'Right LTF — Locknut-to-Flange (Drive Side)',
+      what: 'Distance from the Right outer hub end-cap/locknut face (the cassette side) inward to the middle of the Right spoke flange. DiscSmith converts it to CTF = OLD/2 − LTF.',
+      measure: 'Lay a flat ruler across the Right end-cap and measure down to the center of the Right flange ring.',
+      typical: '45–56 mm on rear geared hubs.',
+      diagram: 'ctfLtf'
+    },
+    'hub.standoffLeft': {
+      title: 'Left Flange-to-Cover Standoff',
+      what: 'Extra side-to-side gap you add between the Left hub flange centerline and the inside face of your Left plastic cover — for example, to clear protruding spoke heads/elbows or a spacer washer.',
+      measure: 'Enter 0 if the cover sits right at the flange centerline. Enter a positive number (e.g. 3–6 mm) to push the inner hole outward away from the spokes.',
+      typical: '0–6 mm.',
+      diagram: 'standoff'
+    },
+    'hub.standoffRight': {
+      title: 'Right Flange-to-Cover Standoff',
+      what: 'Same as Left standoff, for the Right (chain/cassette) side: extra gap outward from the Right flange centerline to clear spoke elbows. Don’t push it too far or it may touch the biggest cassette cog!',
+      measure: 'Enter 0 for flange centerline, or +2 to +5 mm for spoke-head clearance.',
+      typical: '0–5 mm.',
+      diagram: 'standoff'
+    },
+    'hub.pcdLeft': {
+      title: 'Left Flange PCD — Pitch Circle Diameter',
+      what: 'Imagine drawing a circle that connects the CENTERS of all the spoke holes on the Left hub flange. PCD is simply the diameter (width across) of that circle — NOT the outer edge of the flange.',
+      measure: 'Measure from the center of one spoke hole straight across the hub axle to the center of the opposite hole. (Shortcut: measure outer flange rim diameter minus the lip width on both sides.)',
+      typical: '38–62 mm on road/MTB hubs (high-flange track hubs: 60–68 mm).',
+      diagram: 'flange'
+    },
+    'hub.pcdRight': {
+      title: 'Right Flange PCD — Pitch Circle Diameter',
+      what: 'The diameter of the circle connecting the centers of all spoke holes on the Right (chain/cassette) hub flange. Some rear hubs have a larger PCD on the Right side than the Left!',
+      measure: 'Measure center-to-center between two opposite spoke holes on the Right flange.',
+      typical: '45–65 mm on most hubs.',
+      diagram: 'flange'
+    },
+    'cone.left.r': {
+      title: 'Left Centre Hole Radius (r_L)',
+      what: 'Half the diameter of the big circular hole cut out in the MIDDLE of your Left plastic disc so it slides over the hub, axle, or disc brake rotor.',
+      measure: 'On a disc-brake wheel, measure the rotor radius (e.g. 80 mm for a 160 mm rotor) and add clearance so the cover clears the rotor completely, or measure the hub flange radius if staying inboard.',
+      typical: '35–95 mm.'
+    },
+    'cone.right.r': {
+      title: 'Right Centre Hole Radius (r_R)',
+      what: 'Half the diameter of the circular cutout in the MIDDLE of your Right (chain side) plastic disc so it fits cleanly around the hub flange, freehub, or cassette.',
+      measure: 'Measure the outer radius of the hub flange or whatever center hardware you want the disc hole to clear.',
+      typical: '35–90 mm.'
+    },
+    'cone.left.directR': {
+      title: 'Direct Outer Radius R_L',
+      what: 'Manual override for the outer 3D radius of the Left cover (distance from wheel axle center to the outer edge of the disc). Use this only when bypassing Rim-derived R.'
+    },
+    'cone.right.directR': {
+      title: 'Direct Outer Radius R_R',
+      what: 'Manual override for the outer 3D radius of the Right cover.'
+    },
+    'cone.left.directH': {
+      title: 'Direct Cone Height h_L',
+      what: 'Manual override for the axial depth (dish) of the Left cone — how far the center hole sticks out sideways relative to the outer rim edge.'
+    },
+    'cone.right.directH': {
+      title: 'Direct Cone Height h_R',
+      what: 'Manual override for the axial depth (dish) of the Right cone.'
+    },
+    'spokes.count': {
+      title: 'Total Spoke Count (N)',
+      what: 'How many metal spokes your wheel has in total across BOTH sides added together. Half attach to the Left flange, half to the Right flange.',
+      measure: 'Count every spoke going into the rim (or count one side and double it). Watch the 3D wheel update live as soon as you type!',
+      typical: '20, 24, 28, 32, or 36.'
+    },
+    'spokes.spokeDiameter': {
+      title: 'Spoke Diameter',
+      what: 'Thickness of each metal spoke shaft. Used to check the exact 3D gap between the spokes and the plastic cover (and Chicago screws).',
+      measure: 'Pinch calipers across the straight round section of one spoke.',
+      typical: '2.0 mm (standard 14-gauge) or 1.8 mm (15-gauge).'
+    },
+    'spokes.crossesLeft': {
+      title: 'Left Crosses per Side',
+      what: 'Pick one spoke on the Left side and trace it from the hub out to the rim: how many OTHER Left-side spokes does it cross over? 0 = straight out like sunbeams ("radial"); 2 or 3 = angled pattern.',
+      measure: 'Count the crossings along one Left-side spoke from hub to rim. Watch the 3D spokes twist live as you change it!',
+      typical: '0 (radial, front rim-brake), 2x (24–28h), 3x (28–36h).',
+      diagram: 'crosses'
+    },
+    'spokes.crossesRight': {
+      title: 'Right Crosses per Side',
+      what: 'Same crossing count on the Right (chain/cassette) side. Rear wheels almost always use 2x or 3x on the drive side to handle pedaling torque.',
+      measure: 'Count how many other Right-side spokes a single Right-side spoke crosses.',
+      typical: '2x or 3x.',
+      diagram: 'crosses'
+    },
+    'clearance.minSafetyMargin': {
+      title: 'Minimum Safety Margin',
+      what: 'Extra breathing room required between the moving plastic cover and spokes, rotor, caliper, or cassette before the app allows export.',
+      measure: 'Enter 0 for a strict "does it touch?" check, or 1–2 mm to allow for wheel flex while pedaling out of the saddle.',
+      typical: '1.0–2.0 mm.'
+    },
+    'clearance.rotor.diameter': {
+      title: 'Brake Rotor Diameter',
+      what: 'Full outer width (diameter) of the metal disc brake rotor bolted to the Left hub side. Usually stamped right on the rotor face (e.g., "160").',
+      measure: 'Check the laser-etched number on your rotor or measure straight across with a ruler.',
+      typical: '140, 160, 180, or 203 mm.'
+    },
+    'clearance.rotor.innerFaceFromLeftLocknut': {
+      title: 'Rotor Inner Face from Left Locknut',
+      what: 'How far inward from the Left axle end-cap (locknut) the inside face of your metal brake rotor sits. Used to ensure the Left plastic cover stays inboard of the rotor.',
+      measure: 'Lay a straightedge across the Left locknut face and measure down to the spoke-facing side of the rotor.',
+      typical: '~15.4 mm (standard QR/142 TA) or ~20.4 mm (Boost 148/110).'
+    },
+    'clearance.caliper.innerRadius': {
+      title: 'Caliper Inner Radius',
+      what: 'Distance from the center of the wheel axle to the innermost edge of the brake caliper housing (the clamp that squeezes the rotor).',
+      measure: 'With the wheel installed, measure radially from axle center to the bottom edge of the brake caliper.',
+      typical: '50–65 mm (for 140–160 mm rotors).'
+    },
+    'clearance.caliper.outerRadius': {
+      title: 'Caliper Outer Radius',
+      what: 'Distance from the center of the wheel axle to the outermost edge of the brake caliper housing.',
+      measure: 'Measure radially from axle center to the outer back of the brake caliper body.',
+      typical: '80–100 mm (for 140–160 mm rotors).'
+    },
+    'clearance.caliper.inboardFaceFromLeftLocknut': {
+      title: 'Caliper Inboard Face from Left Locknut',
+      what: 'Because the brake caliper is thicker than the rotor itself, its inner wall sticks closer to the spokes! This measures from the Left locknut inward to the side of the caliper closest to the spokes.',
+      measure: 'Measure from the inside face of the Left frame dropout (same plane as locknut) straight in toward the wheel to the nearest edge of the caliper.',
+      typical: '24–30 mm.'
+    },
+    'clearance.cassette.largestCogTeeth': {
+      title: 'Largest Cassette Cog Teeth (Optional Helper)',
+      what: 'Count the metal teeth on your biggest (climbing) gear at the back wheel. Click "Estimate Ø from Teeth" to auto-estimate its diameter — or just measure the cog directly.',
+      typical: '28T, 32T, 34T (road), 42T–51T (gravel/MTB).'
+    },
+    'clearance.cassette.largestCogDiameter': {
+      title: 'Largest Cog Outer Diameter',
+      what: 'Full tip-to-tip width of your biggest rear gear cog. Used to check whether the Right plastic cover gets too close to the gears or chain.',
+      measure: 'Measure straight across tooth tip to opposite tooth tip.',
+      typical: '~116 mm (28T), ~142 mm (34T), ~209 mm (51T).'
+    },
+    'clearance.cassette.inboardFaceFromRightLocknut': {
+      title: 'Cassette Inboard Face from Right Locknut',
+      what: 'How far inward from the Right outer axle end-cap (locknut) the spoke-facing back of your largest gear cog sits.',
+      measure: 'Lay a flat bar across the Right locknut face and measure down to the inside face of the biggest cog.',
+      typical: '38–44 mm.'
+    },
+    'clearance.cassette.derailleurClearanceMargin': {
+      title: 'Derailleur Low-Gear Margin',
+      what: 'Extra inward space reserved so the rear derailleur arm (cage) never clips your plastic cover when shifting into the easiest climbing gear. Enter 0 on single-speed/fixed-gear wheels.',
+      typical: '2–5 mm (Wheelbuilder recommends ≥ 5 mm total gap).'
+    },
+    'clearance.valve.angleDeg': {
+      title: 'Valve Angular Position',
+      what: 'Where around the wheel clock face you want the tire pump valve hole cut. 0° = 12 o’clock (straight up); 180° = 6 o’clock. Place the seam opposite the valve (e.g. valve 0°, seam 180°).',
+      typical: '0 deg.'
+    },
+    'clearance.valve.holeCenterRadius': {
+      title: 'Valve Hole Center Radius',
+      what: 'Distance from the center of the wheel axle out to the middle of the cutout window you need to push a pump head onto your valve stem.',
+      measure: 'Must stay inside the inner rim radius (InnerRimDia / 2) and clear the hub cutout.',
+      typical: 'InnerRimDia/2 − 20 to 35 mm.'
+    },
+    'clearance.valve.holeDiameter': {
+      title: 'Valve Access Hole Diameter',
+      what: 'Width of the circular window cut in the plastic cover so your fingers and pump chuck can attach to the tire valve.',
+      typical: '18–32 mm depending on pump head.'
+    },
+    'clearance.attachmentHoles.radius': {
+      title: 'Attachment Hole Radius',
+      what: 'How far out from the axle to punch small zip-tie or clip holes used to tie the cover onto the spokes. DiscSmith solves the exact angled position of each crossed spoke at this radius!',
+      typical: 'Just inside the rim (e.g., 15–30 mm inside InnerRimDia/2).'
+    },
+    'clearance.attachmentHoles.holeDiameter': {
+      title: 'Attachment Hole Diameter',
+      what: 'Size of each small hole for zip-ties, cords, or snap clips.',
+      typical: '3–4 mm.'
+    },
+    'clearance.attachmentHoles.everyNthSpoke': {
+      title: 'Every Nth Spoke per Side',
+      what: '1 = add tie holes at every single spoke on each side; 2 = every second spoke; 3 = every third spoke.'
+    },
+    'clearance.attachmentHoles.flankOffset': {
+      title: 'Flanking Offset Each Side of Spoke',
+      what: 'When using a pair of holes to straddle a spoke with a zip-tie, this is how many mm left and right of the spoke centerline each hole sits.',
+      typical: '3–5 mm.'
+    },
+    'seam.angleDeg': {
+      title: 'Seam Wheel Angle',
+      what: 'Every flat cone pattern needs one straight slit so it can fold into a 3D cone. This picks where on the wheel clock face that butt joint sits — best placed opposite the valve (e.g., 180°).',
+      typical: '180 deg.'
+    },
+    'seam.stripWidth': {
+      title: 'Backing Strip Width',
+      what: 'Width of the separate plastic patch strip glued/riveted behind the slit to hold the two butt-joined edges tightly together with 0 mm overlap.',
+      typical: '22–35 mm.'
+    },
+    'seam.holeEdgeOffset': {
+      title: 'Hole Offset from Cut Edge',
+      what: 'How far back from the slit cut edge to place each row of paired holes on both halves of the joint (and on the backing strip). Stay far enough from the edge so plastic won’t tear out!',
+      typical: '5–8 mm.'
+    },
+    'seam.holeCountPerSide': {
+      title: 'Paired Holes per Seam',
+      what: 'How many pairs of fasteners/rivets run along the radial seam line from inner hole to outer rim edge.',
+      typical: '4–6 pairs.'
+    },
+    'seam.holeDiameter': {
+      title: 'Seam Fastener Hole Diameter',
+      what: 'Diameter of the holes punched along the seam and backing strip for small rivets, zip-ties, or plastic fasteners.',
+      typical: '3–5 mm.'
+    },
+    'seam.innerInset': {
+      title: 'Strip Inner Inset from p',
+      what: 'How far back from the inner center-hole edge (p) the backing strip stops so it never pokes into the hub cutout.',
+      typical: '5–15 mm.'
+    },
+    'seam.outerInset': {
+      title: 'Strip Outer Inset from P',
+      what: 'How far back from the outer rim edge (P) the backing strip stops so the rim perimeter sits flush.',
+      typical: '5–15 mm.'
+    },
+    'chicagoScrews.headDiameter': {
+      title: 'Chicago Screw Head Diameter',
+      what: 'Width of the flat outer cap of the two-piece screw (also called a "sex bolt" or "binding post"). Used to ensure caps don’t hit the rim wall or valve hole.',
+      typical: '9–12 mm.'
+    },
+    'chicagoScrews.barrelDiameter': {
+      title: 'Chicago Screw Barrel Diameter',
+      what: 'Outer thickness of the smooth hollow post that passes through BOTH plastic covers between the Left and Right sides.',
+      typical: '4–6 mm.'
+    },
+    'chicagoScrews.count': {
+      title: 'Number of Chicago Screws',
+      what: 'How many through-wheel screws clamp your Left and Right covers together. DiscSmith spaces them evenly around the circle for wheel balance and dodges spokes/valve/seam.',
+      typical: '4–8 screws.'
+    },
+    'chicagoScrews.rimEdgeMargin': {
+      title: 'Margin Inside Inner Rim',
+      what: 'Minimum clearance kept between each screw head edge and the inside wall of the rim so you can still get a screwdriver/coin on the head.',
+      typical: '5–10 mm.'
+    },
+    'chicagoScrews.holeClearanceExtra': {
+      title: 'Drill Clearance Over Barrel',
+      what: 'Extra hole size added on top of the barrel diameter so the post slides in easily without splitting the plastic sheet.',
+      typical: '0.3–0.5 mm (0 for exact nominal diameter).'
+    },
+    'chicagoScrews.barrelLengths': {
+      title: 'Available Barrel Lengths',
+      what: 'List the post lengths of Chicago screws you can buy (comma-separated, e.g., 15, 20, 25, 30, 35, 40). Because the covers slope together toward the rim, DiscSmith solves the exact radius x where each length fits tightly (gap + 2 × sheet thickness).'
+    },
+    'width': {
+      title: 'Sheet Width',
+      what: 'Width of the flat plastic sheet you are cutting your discs from.',
+      typical: '1219 mm (standard 4 ft sheet).'
+    },
+    'height': {
+      title: 'Sheet Height',
+      what: 'Length/height of your flat plastic sheet.',
+      typical: '2438 mm (standard 8 ft sheet).'
+    },
+    'thickness': {
+      title: 'Sheet Thickness',
+      what: 'Thickness of the polypropylene sheet. Affects Chicago screw grip length (adds 2 × thickness) and axial rotor/cassette clearances.',
+      typical: '1.0 mm polypropylene (or 0.8–1.5 mm).'
+    },
+    'cuttingGap': {
+      title: 'Cutting Gap (Kerf / Spacing)',
+      what: 'Minimum empty gap kept between adjacent pieces on the sheet so a utility knife, CNC bit, or laser kerf never cuts into the neighboring disc.',
+      typical: '5–10 mm (hand knife), 2–5 mm (laser/CNC).'
+    },
+    'edgeMargin': {
+      title: 'Sheet Edge Margin',
+      what: 'Border strip left unused all around the outside edge of the sheet (avoids dented/warped corners and clamp areas).',
+      typical: '10–15 mm.'
+    },
+    'sheet.material': {
+      title: 'Sheet Material',
+      what: 'Name of the flat sheet material printed on your exports and saved in project JSON (e.g. Polypropylene, ABS, Coroplast). Not used in the math itself.'
+    },
+    'spokes.lacingStyle': {
+      title: 'Spoke Head Lacing Style',
+      what: 'Each spoke bends at an elbow through the hub flange. "Heads-in" (round spoke head sits on the inside face of the flange) pushes the shaft slightly outboard toward the plastic cover; "Heads-out" (round head sits on the outside face) angles the shaft inward. Most wheels alternate both.',
+      measure: 'Look closely at one hub flange: count whether the round brass/steel button heads alternate inside and outside around the ring.'
+    },
+    'clearance.valve.accessSide': {
+      title: 'Valve Cutout Side',
+      what: 'Which cover gets the actual cut hole so your tire pump fits through. Standard AeroJacket setup cuts a hole on ONE side (Left/NDS) and etches a small alignment mark on the opposite side.'
+    },
+    'clearance.attachmentHoles.pattern': {
+      title: 'Attachment Hole Pattern',
+      what: '"Flanking Pair" punches two tiny holes straddling each spoke so a zip-tie wraps around the spoke inside. "Single Hole" punches one hole right over the spoke line.'
+    },
+    'seam.stripType': {
+      title: 'Backing Strip Shape',
+      what: 'Every frustum cone has one straight cut slit whose edges butt together (0 mm overlap). A "Conformal Curved" strip matches the cone’s curve with zero wrinkling; a "Straight Rect" strip is easier to cut by hand with a ruler on shallow cones.'
+    },
+    'flangeEntryMode': {
+      title: 'Direct CTF vs. From LTF',
+      what: 'Choose whichever measurement is easier to take! "From LTF" lets you measure straight from each outer axle locknut/end-cap inward to the flange with calipers, and DiscSmith automatically computes CTF = OLD/2 − LTF.',
+      diagram: 'ctfLtf'
+    },
+    'directMode': {
+      title: 'Direct R / h Override',
+      what: 'Normally DiscSmith calculates outer radius R and cone height h automatically from your rim and hub measurements. Turn this on only if you already know R and h directly and want to type them by hand.'
+    },
+    'export.scope': {
+      title: 'Export Target',
+      what: 'Pick one individual wheel cover (+ its matching backing strip) or export the entire nested sheet layout with every piece placed on it.'
+    },
+    'export.pdfOpts': {
+      title: '1:1 Tiled PDF Settings',
+      what: 'Because a bicycle wheel cover is wider than normal printer paper, DiscSmith slices it into overlapping pages you tape together. Page 1 always includes a 100.0 × 100.0 mm calibration square so you can check your printer printed at true 100% scale!'
+    },
+    'chicagoScrews.enabled': {
+      title: 'Chicago Screws (Two-Piece Binding Posts)',
+      what: 'Hollow metal or plastic barrel screws that clamp the Left cover and Right cover together right through the empty space between spokes. No threadlocker on plastic!'
+    },
+    'clearance.attachmentHoles.enabled': {
+      title: 'Spoke-Aligned Attachment Holes',
+      what: 'Adds small zip-tie or clip holes mathematically lined up with the real crossed angle of your spokes so you can tie the cover securely.'
+    }
+  };
+
+  let activeInfoBtn = null;
+  let infoHideTimer = null;
+
+  function showInfoPopover(btn) {
+    const key = btn.getAttribute('data-help');
+    const info = FIELD_HELP[key];
+    const pop = document.getElementById('field-info-popover');
+    if (!info || !pop) return;
+    if (infoHideTimer) { clearTimeout(infoHideTimer); infoHideTimer = null; }
+    if (activeInfoBtn && activeInfoBtn !== btn) activeInfoBtn.classList.remove('active');
+    activeInfoBtn = btn;
+    btn.classList.add('active');
+
+    pop.innerHTML = `
+      <button type="button" class="pop-close" data-info-close aria-label="Close guide">×</button>
+      <div class="pop-title">${esc(info.title)}</div>
+      <div>${esc(info.what)}</div>
+      ${info.measure ? `<div class="pop-sec"><span class="pop-tag">How to measure</span>${esc(info.measure)}</div>` : ''}
+      ${info.typical ? `<div class="pop-sec"><span class="pop-tag">Typical range (always verify yours!)</span>${esc(info.typical)}</div>` : ''}
+      ${info.diagram && MINI_SVGS[info.diagram] ? `<div class="pop-svg">${MINI_SVGS[info.diagram]}</div>` : ''}
+      <button type="button" class="pop-link" data-info-guide>Open full Measuring Guide →</button>`;
+    pop.classList.add('open');
+    pop.setAttribute('aria-hidden', 'false');
+
+    // Smart viewport positioning: never clips off-screen AND never covers the trigger button
+    pop.style.maxHeight = '';
+    const r = btn.getBoundingClientRect();
+    const pr = pop.getBoundingClientRect();
+    let left = r.left - 8;
+    if (left + pr.width > window.innerWidth - 10) left = window.innerWidth - pr.width - 10;
+    if (left < 10) left = 10;
+
+    const spaceBelow = window.innerHeight - r.bottom - 18;
+    const spaceAbove = r.top - 18;
+    let top;
+    if (pr.height <= spaceBelow) {
+      top = r.bottom + 8;
+    } else if (pr.height <= spaceAbove) {
+      top = r.top - pr.height - 8;
+    } else if (spaceBelow >= spaceAbove) {
+      pop.style.maxHeight = `${Math.max(120, Math.floor(spaceBelow))}px`;
+      top = r.bottom + 8;
+    } else {
+      const mh = Math.max(120, Math.floor(spaceAbove));
+      pop.style.maxHeight = `${mh}px`;
+      top = Math.max(10, r.top - mh - 8);
+    }
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+  }
+
+  function hideInfoPopover() {
+    const pop = document.getElementById('field-info-popover');
+    if (pop) {
+      pop.classList.remove('open');
+      pop.setAttribute('aria-hidden', 'true');
+    }
+    if (activeInfoBtn) {
+      activeInfoBtn.classList.remove('active');
+      activeInfoBtn = null;
+    }
+  }
+
+  function infoBtnHTML(helpKey, label) {
+    if (!helpKey || !FIELD_HELP[helpKey]) return '';
+    return `<button type="button" class="info-btn" data-help="${esc(helpKey)}" aria-label="Explain ${esc(label || helpKey)}">i</button>`;
+  }
+
+  // =========================================================================
+  // FORM FIELD BUILDER (WITH 'i' GUIDE BUTTON, PROVENANCE & UNIT BADGE)
   // =========================================================================
   function numFieldHTML(opts) {
-    const { wheel, path, label, unit, hint, step, min, max, isSheet } = opts;
+    const { wheel, path, label, unit, hint, step, min, max, isSheet, helpKey } = opts;
     const val = isSheet ? getByPath(app.project.sheet, path) : getByPath(wheel, path);
     const prov = isSheet
       ? (M.isNum(val) ? 'measured' : 'unset')
@@ -3858,10 +4663,11 @@ table.data-table tr.row-ok td { background: #f8fffb; }
     const provLabel = prov === 'prefilled' ? 'Prefilled' : (prov === 'measured' ? 'Measured' : 'Unset');
     const cls = !M.isNum(val) ? 'missing' : '';
     const fullPath = isSheet ? `sheet.${path}` : `wheel.${path}`;
+    const resolvedHelp = helpKey || path;
     return `
       <div class="field">
         <label>
-          <span>${esc(label)}</span>
+          <span class="label-main">${esc(label)}${infoBtnHTML(resolvedHelp, label)}</span>
           <span class="prov ${prov}" data-prov="${esc(fullPath)}">${provLabel}</span>
         </label>
         <div class="input-row ${unit ? 'has-unit' : ''}">
@@ -4236,12 +5042,16 @@ table.data-table tr.row-ok td { background: #f8fffb; }
     const wheel = activeWheelObj();
     const ev = activeWheelEval();
     const layers = app.cam3d.layers;
+    const spPreview = M.buildSpokePreview3D(wheel, ev.derived);
+    const exactSpokes = ev.spokeModel && ev.spokeModel.valid;
 
     const maxR = Math.max(
-      M.isNum(wheel.rim.innerRimDiameter) ? wheel.rim.innerRimDiameter / 2 + (wheel.rim.rimDepth || 30) : 310,
+      M.isNum(wheel.rim.innerRimDiameter) ? wheel.rim.innerRimDiameter / 2 + (wheel.rim.rimDepth || 30) : 0,
+      M.isNum(wheel.rim.erd) ? wheel.rim.erd / 2 + 12 : 0,
       ev.cones.left.valid ? ev.cones.left.R : 0,
       ev.cones.right.valid ? ev.cones.right.R : 0,
-      200
+      spPreview.active ? spPreview.rimR + 14 : 0,
+      280
     );
     const baseScale = (Math.min(w, h) * 0.42 / maxR) * app.cam3d.zoom;
     const fov = 1400;
@@ -4311,53 +5121,97 @@ table.data-table tr.row-ok td { background: #f8fffb; }
       }
     };
 
-    // 1. Hub & Flanges
-    const old = wheel.hub.old;
+    // 1. Hub & Flanges (uses real values when set; faint preview stand-ins when spoke preview is active)
+    const old = M.isNum(wheel.hub.old) ? wheel.hub.old : (spPreview.active ? spPreview.old : null);
     const d = ev.derived;
     if (layers.hub && M.isNum(old)) {
-      addLine({ x: 0, y: 0, z: -old / 2 }, { x: 0, y: 0, z: old / 2 }, '#cbd5e1', 3);
-      if (M.isNum(d.ctfLeft) && M.isNum(wheel.hub.pcdLeft)) {
-        addRing(wheel.hub.pcdLeft / 2, -d.ctfLeft, 28, '#60a5fa', 2);
+      const hubExact = M.isNum(wheel.hub.old);
+      addLine({ x: 0, y: 0, z: -old / 2 }, { x: 0, y: 0, z: old / 2 }, hubExact ? '#cbd5e1' : 'rgba(203,213,225,0.45)', 3.5);
+      const zFL = M.isNum(d.ctfLeft) ? d.ctfLeft : (spPreview.active ? spPreview.ctfLeft : null);
+      const zFR = M.isNum(d.ctfRight) ? d.ctfRight : (spPreview.active ? spPreview.ctfRight : null);
+      const rFL = M.isNum(wheel.hub.pcdLeft) ? wheel.hub.pcdLeft / 2 : (spPreview.active ? spPreview.flangeRLeft : null);
+      const rFR = M.isNum(wheel.hub.pcdRight) ? wheel.hub.pcdRight / 2 : (spPreview.active ? spPreview.flangeRRight : null);
+      if (M.isNum(zFL) && M.isNum(rFL)) {
+        addRing(rFL, -zFL, 28, (M.isNum(d.ctfLeft) && M.isNum(wheel.hub.pcdLeft)) ? '#60a5fa' : 'rgba(96,165,250,0.45)', 2.2);
       }
-      if (M.isNum(d.ctfRight) && M.isNum(wheel.hub.pcdRight)) {
-        addRing(wheel.hub.pcdRight / 2, d.ctfRight, 28, '#f87171', 2);
+      if (M.isNum(zFR) && M.isNum(rFR)) {
+        addRing(rFR, zFR, 28, (M.isNum(d.ctfRight) && M.isNum(wheel.hub.pcdRight)) ? '#f87171' : 'rgba(248,113,113,0.45)', 2.2);
       }
-    }
-
-    // 2. Rim
-    if (layers.rim && M.isNum(wheel.rim.innerRimDiameter) && M.isNum(wheel.rim.rimWidthAtContact)) {
-      const rIn = wheel.rim.innerRimDiameter / 2;
-      const rOut = rIn + (M.isNum(wheel.rim.rimDepth) ? wheel.rim.rimDepth : 30);
-      const lat = M.isNum(wheel.rim.rimLateralOffset) ? wheel.rim.rimLateralOffset : 0;
-      const hw = wheel.rim.rimWidthAtContact / 2;
-      const segs = 48;
-      for (let i = 0; i < segs; i++) {
-        const a1 = (i / segs) * 2 * Math.PI;
-        const a2 = ((i + 1) / segs) * 2 * Math.PI;
-        const s1 = Math.sin(a1), c1 = Math.cos(a1), s2 = Math.sin(a2), c2 = Math.cos(a2);
-        addPoly([
-          { x: rIn * s1, y: rIn * c1, z: lat - hw },
-          { x: rOut * s1, y: rOut * c1, z: lat - hw },
-          { x: rOut * s2, y: rOut * c2, z: lat - hw },
-          { x: rIn * s2, y: rIn * c2, z: lat - hw }
-        ], 'rgba(148,163,184,0.18)', 'rgba(203,213,225,0.45)', 0.8);
-        addPoly([
-          { x: rIn * s1, y: rIn * c1, z: lat + hw },
-          { x: rOut * s1, y: rOut * c1, z: lat + hw },
-          { x: rOut * s2, y: rOut * c2, z: lat + hw },
-          { x: rIn * s2, y: rIn * c2, z: lat + hw }
-        ], 'rgba(148,163,184,0.18)', 'rgba(203,213,225,0.45)', 0.8);
+      if (M.isNum(zFL) && M.isNum(zFR)) {
+        // Hub center shell body for better 3D depth orientation
+        const shellR = Math.min(18, (rFL || 18) * 0.6, (rFR || 18) * 0.6);
+        addRing(shellR, -zFL, 16, 'rgba(148,163,184,0.35)', 1.2);
+        addRing(shellR, zFR, 16, 'rgba(148,163,184,0.35)', 1.2);
       }
     }
 
-    // 3. Every 3D Spoke + collision highlight markers
-    if (layers.spokes && ev.spokeModel && ev.spokeModel.valid) {
+    // 2. Rim (draws real rim sidewalls or faint preview rim hoop so spokes always terminate visibly)
+    if (layers.rim) {
+      if (M.isNum(wheel.rim.innerRimDiameter) && M.isNum(wheel.rim.rimWidthAtContact)) {
+        const rIn = wheel.rim.innerRimDiameter / 2;
+        const rOut = rIn + (M.isNum(wheel.rim.rimDepth) ? wheel.rim.rimDepth : 30);
+        const lat = M.isNum(wheel.rim.rimLateralOffset) ? wheel.rim.rimLateralOffset : 0;
+        const hw = wheel.rim.rimWidthAtContact / 2;
+        const segs = 48;
+        for (let i = 0; i < segs; i++) {
+          const a1 = (i / segs) * 2 * Math.PI;
+          const a2 = ((i + 1) / segs) * 2 * Math.PI;
+          const s1 = Math.sin(a1), c1 = Math.cos(a1), s2 = Math.sin(a2), c2 = Math.cos(a2);
+          addPoly([
+            { x: rIn * s1, y: rIn * c1, z: lat - hw },
+            { x: rOut * s1, y: rOut * c1, z: lat - hw },
+            { x: rOut * s2, y: rOut * c2, z: lat - hw },
+            { x: rIn * s2, y: rIn * c2, z: lat - hw }
+          ], 'rgba(148,163,184,0.18)', 'rgba(203,213,225,0.45)', 0.8);
+          addPoly([
+            { x: rIn * s1, y: rIn * c1, z: lat + hw },
+            { x: rOut * s1, y: rOut * c1, z: lat + hw },
+            { x: rOut * s2, y: rOut * c2, z: lat + hw },
+            { x: rIn * s2, y: rIn * c2, z: lat + hw }
+          ], 'rgba(148,163,184,0.18)', 'rgba(203,213,225,0.45)', 0.8);
+        }
+      } else if (spPreview.active || M.isNum(wheel.rim.erd)) {
+        const rHoop = M.isNum(wheel.rim.erd) ? wheel.rim.erd / 2 : spPreview.rimR;
+        const zN = spPreview.zNipple || 0;
+        addRing(rHoop, zN, 56, 'rgba(203,213,225,0.5)', 2.4);
+        addRing(rHoop + 12, zN, 56, 'rgba(148,163,184,0.28)', 1.4);
+      }
+    }
+
+    // 3. Every 3D Spoke — LIVE UPDATE immediately as user adds count/crosses/lacing!
+    if (layers.spokes && (exactSpokes || spPreview.active)) {
       const safety = M.isNum(wheel.clearance.minSafetyMargin) ? wheel.clearance.minSafetyMargin : 0;
-      for (const sp of ev.spokeModel.spokes) {
-        const rec = ev.spokeClearances && ev.spokeClearances.perSpoke.find(p => p.spokeId === sp.id);
+      const spokeList = exactSpokes ? ev.spokeModel.spokes : spPreview.spokes;
+      const widthScale = Math.max(1.0, Math.min(2.8, ((exactSpokes ? wheel.spokes.spokeDiameter : spPreview.spokeDiameter) || 2.0) * 0.65));
+
+      for (const sp of spokeList) {
+        const rec = exactSpokes && ev.spokeClearances ? ev.spokeClearances.perSpoke.find(p => p.spokeId === sp.id) : null;
         const bad = rec && rec.minClearance < safety;
-        const col = bad ? '#ef4444' : (sp.side === 'left' ? '#93c5fd' : '#fda4af');
-        addLine(sp.A, sp.B, col, bad ? 2.4 : 1.0);
+        const isPrev = !exactSpokes || sp.isPreview;
+        let col = sp.side === 'left' ? '#93c5fd' : '#fda4af';
+        if (bad) col = '#ef4444';
+        else if (isPrev && !sp.isSideCrossSet) col = sp.side === 'left' ? 'rgba(147,197,253,0.48)' : 'rgba(253,164,175,0.48)';
+        else if (isPrev) col = sp.side === 'left' ? '#60a5fa' : '#fb7185';
+        addLine(sp.A, sp.B, col, bad ? 2.6 : widthScale, (isPrev && !sp.isSideCrossSet) ? [4, 3] : null);
+
+        // Hub spoke-hole & rim nipple dots so individual spoke count & lacing stay crisp
+        const pA = proj(sp.A.x, sp.A.y, sp.A.z);
+        const pB = proj(sp.B.x, sp.B.y, sp.B.z);
+        drawables.push({
+          depth: pA.depth + 0.5,
+          draw: (c) => {
+            c.fillStyle = sp.side === 'left' ? '#bfdbfe' : '#fecdd3';
+            c.beginPath(); c.arc(pA.sx, pA.sy, 2.0, 0, Math.PI * 2); c.fill();
+          }
+        });
+        drawables.push({
+          depth: pB.depth + 0.5,
+          draw: (c) => {
+            c.fillStyle = '#e2e8f0';
+            c.beginPath(); c.arc(pB.sx, pB.sy, 1.8, 0, Math.PI * 2); c.fill();
+          }
+        });
+
         if (bad && rec.point) {
           const p = proj(rec.point.x, rec.point.y, rec.point.z);
           drawables.push({
@@ -4494,21 +5348,31 @@ table.data-table tr.row-ok td { background: #f8fffb; }
     ctx.font = '600 12px system-ui';
     ctx.fillText(`3D Wheel Model (${wheel.key === 'front' ? 'Front' : 'Rear'}) — Drag to orbit, wheel/buttons to zoom`, 12, 20);
     ctx.font = '11px ui-monospace, monospace';
-    ctx.fillStyle = '#94a3b8';
-    const spCount = ev.spokeModel && ev.spokeModel.valid ? ev.spokeModel.spokes.length : 0;
-    const minL = ev.spokeClearances && ev.spokeClearances.summary.left ? M.fmt(ev.spokeClearances.summary.left.minClearance, 2) + ' mm' : '—';
-    const minR = ev.spokeClearances && ev.spokeClearances.summary.right ? M.fmt(ev.spokeClearances.summary.right.minClearance, 2) + ' mm' : '—';
-    ctx.fillText(`Spokes modeled: ${spCount} | Min spoke clearance L: ${minL} | R: ${minR}`, 12, h - 12);
+    if (exactSpokes) {
+      ctx.fillStyle = '#86efac';
+      const minL = ev.spokeClearances && ev.spokeClearances.summary.left ? M.fmt(ev.spokeClearances.summary.left.minClearance, 2) + ' mm' : '—';
+      const minR = ev.spokeClearances && ev.spokeClearances.summary.right ? M.fmt(ev.spokeClearances.summary.right.minClearance, 2) + ' mm' : '—';
+      ctx.fillText(`EXACT 3D: ${ev.spokeModel.spokes.length} spokes | α L/R: ${M.fmt(ev.spokeModel.summary.left.alphaDeg,1)}°/${M.fmt(ev.spokeModel.summary.right.alphaDeg,1)}° | Min clr L: ${minL} R: ${minR}`, 12, h - 12);
+    } else if (spPreview.active) {
+      ctx.fillStyle = '#fcd34d';
+      ctx.fillText(`LIVE PREVIEW (${spPreview.count} spokes, α L/R: ${M.fmt(spPreview.alphaLeft,1)}°/${M.fmt(spPreview.alphaRight,1)}°) — missing for exact clearance: ${spPreview.previewOnlyFields.join(', ')}`, 12, h - 12);
+    } else {
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText(`Enter Total Spoke Count (e.g. 24, 28, 32, 36) to preview spokes live in 3D`, 12, h - 12);
+    }
 
-    if (!ev.cones.left.valid && !ev.cones.right.valid && !ev.spokeModel.valid) {
-      ctx.fillStyle = 'rgba(15,23,42,0.75)';
-      ctx.fillRect(w / 2 - 180, h / 2 - 28, 360, 56);
-      ctx.strokeStyle = '#334155';
-      ctx.strokeRect(w / 2 - 180, h / 2 - 28, 360, 56);
+    if (!ev.cones.left.valid && !ev.cones.right.valid && !exactSpokes && !spPreview.active) {
+      ctx.fillStyle = 'rgba(15,23,42,0.78)';
+      ctx.fillRect(w / 2 - 195, h / 2 - 30, 390, 60);
+      ctx.strokeStyle = '#475569';
+      ctx.strokeRect(w / 2 - 195, h / 2 - 30, 390, 60);
       ctx.fillStyle = '#f8fafc';
       ctx.textAlign = 'center';
       ctx.font = '600 13px system-ui';
-      ctx.fillText('Enter Hub, Rim & Spoke measurements to render 3D wheel', w / 2, h / 2 + 5);
+      ctx.fillText('Type a Spoke Count to watch the 3D wheel build live', w / 2, h / 2 - 3);
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '11px system-ui';
+      ctx.fillText('Add PCD, ERD, CTF & crosses for exact clearances', w / 2, h / 2 + 16);
       ctx.textAlign = 'left';
     }
   }
@@ -5010,12 +5874,13 @@ table.data-table tr.row-ok td { background: #f8fffb; }
               <span class="badge neutral">No hidden defaults</span>
             </div>
             <div class="field" style="margin-bottom:10px">
-              <label><span>Brake System (required)</span><span class="prov ${w.brakeType ? 'measured' : 'unset'}">${w.brakeType ? 'Selected' : 'Unset'}</span></label>
+              <label><span class="label-main">Brake System (required)${infoBtnHTML('brakeType', 'Brake System')}</span><span class="prov ${w.brakeType ? 'measured' : 'unset'}">${w.brakeType ? 'Selected' : 'Unset'}</span></label>
               <div class="split-bar">
                 <button type="button" class="chip ${w.brakeType === 'disc' ? 'active' : ''}" data-action="set-brake" data-val="disc">Disc Brake (Rotor + Caliper)</button>
                 <button type="button" class="chip ${w.brakeType === 'rim' ? 'active' : ''}" data-action="set-brake" data-val="rim">Rim Brake (Brake Track)</button>
               </div>
             </div>
+            <div class="muted" style="margin-bottom:6px; font-size:11.5px">Tip: Hover or tap any <b><i>i</i></b> button for a plain-English explanation and diagram.</div>
             <div class="divider"></div>
             <div class="muted" style="margin-bottom:6px"><b>Opt-In Rim Depth Prefills</b> (ISO 5775 estimates only — measured values always override):</div>
             <div class="preset-bar">${rimPresetsHTML}</div>
@@ -5044,7 +5909,7 @@ table.data-table tr.row-ok td { background: #f8fffb; }
           <!-- Hub & Height Derivation -->
           <div class="card">
             <div class="card-header">
-              <h3>Hub &amp; Cone Height (h) Derivation</h3>
+              <h3><span class="label-main">Hub &amp; Cone Height (h) Derivation${infoBtnHTML('flangeEntryMode', 'Direct CTF vs From LTF')}</span></h3>
               <div class="seg-group">
                 <button type="button" class="${w.hub.flangeEntryMode === 'ctf' ? 'active' : ''}" data-action="set-flange-mode" data-val="ctf">Direct CTF</button>
                 <button type="button" class="${w.hub.flangeEntryMode === 'ltf' ? 'active' : ''}" data-action="set-flange-mode" data-val="ltf">From LTF</button>
@@ -5073,7 +5938,7 @@ table.data-table tr.row-ok td { background: #f8fffb; }
               <div style="border:1px solid #bfdbfe; border-radius:8px; padding:10px; background:#f8fbff">
                 <div class="split-bar" style="justify-content:space-between; margin-bottom:8px">
                   <span class="badge left">Left (NDS)</span>
-                  <label class="toggle-pill"><input type="checkbox" data-toggle="cone.left.directMode" ${w.cone.left.directMode ? 'checked' : ''}> Direct R/h</label>
+                  <label class="toggle-pill"><input type="checkbox" data-toggle="cone.left.directMode" ${w.cone.left.directMode ? 'checked' : ''}> Direct R/h</label>${infoBtnHTML('directMode', 'Direct R/h Override')}
                 </div>
                 <div class="field-grid cols-1">
                   ${numFieldHTML({ wheel: w, path: 'cone.left.r', label: 'Centre Hole Radius r_L', unit: 'mm', hint: 'Must clear hub/rotor/axle' })}
@@ -5084,7 +5949,7 @@ table.data-table tr.row-ok td { background: #f8fffb; }
               <div style="border:1px solid #fecaca; border-radius:8px; padding:10px; background:#fffafa">
                 <div class="split-bar" style="justify-content:space-between; margin-bottom:8px">
                   <span class="badge right">Right (DS)</span>
-                  <label class="toggle-pill"><input type="checkbox" data-toggle="cone.right.directMode" ${w.cone.right.directMode ? 'checked' : ''}> Direct R/h</label>
+                  <label class="toggle-pill"><input type="checkbox" data-toggle="cone.right.directMode" ${w.cone.right.directMode ? 'checked' : ''}> Direct R/h</label>${infoBtnHTML('directMode', 'Direct R/h Override')}
                 </div>
                 <div class="field-grid cols-1">
                   ${numFieldHTML({ wheel: w, path: 'cone.right.r', label: 'Centre Hole Radius r_R', unit: 'mm', hint: 'Must clear freehub/cassette' })}
@@ -5179,7 +6044,7 @@ table.data-table tr.row-ok td { background: #f8fffb; }
               ${numFieldHTML({ wheel: w, path: 'hub.flangeThickness', label: 'Flange Thickness', unit: 'mm', hint: 'Heads-in/out axial offset' })}
             </div>
             <div class="field" style="margin-top:10px">
-              <label><span>Spoke Head Lacing Style</span></label>
+              <label><span class="label-main">Spoke Head Lacing Style${infoBtnHTML('spokes.lacingStyle', 'Spoke Head Lacing Style')}</span></label>
               <div class="split-bar">
                 <button type="button" class="chip ${w.spokes.lacingStyle === 'alternating' ? 'active' : ''}" data-action="set-lacing" data-val="alternating">Alternating (Heads-In / Heads-Out)</button>
                 <button type="button" class="chip ${w.spokes.lacingStyle === 'heads-in' ? 'active' : ''}" data-action="set-lacing" data-val="heads-in">All Heads-In (Outboard)</button>
@@ -5194,7 +6059,7 @@ table.data-table tr.row-ok td { background: #f8fffb; }
           </div>
         </div>
 
-        <div class="card">
+        <div class="card sticky-pane">
           <div class="card-header">
             <h2>Live Interactive 3D Preview</h2>
             <div class="split-bar">
@@ -5229,7 +6094,14 @@ table.data-table tr.row-ok td { background: #f8fffb; }
 
   function renderSpokesLiveTableHTML(w, ev) {
     if (!ev.spokeModel || !ev.spokeModel.valid) {
-      return `<div class="muted">Complete Hub OLD/CTF, PCD, ERD, Spoke Count, Crosses, and Spoke Diameter to model every spoke in 3D.</div>`;
+      const spPreview = M.buildSpokePreview3D(w, ev.derived);
+      if (spPreview.active) {
+        return `<div class="callout warn" style="font-size:12.5px">
+          <b>Live Preview Active (${spPreview.count} spokes shown in 3D)</b> — angle α_L = ${M.fmt(spPreview.alphaLeft,1)}°, α_R = ${M.fmt(spPreview.alphaRight,1)}°.
+          <div style="margin-top:4px">Still needed for <b>exact</b> clearance table &amp; export: <b>${esc(spPreview.previewOnlyFields.join(', '))}</b></div>
+        </div>`;
+      }
+      return `<div class="muted">Enter Total Spoke Count to preview spokes live in 3D. Complete Hub OLD/CTF, PCD, ERD, Crosses, and Spoke Diameter for exact clearance math.</div>`;
     }
     const sm = ev.spokeModel.summary;
     const sc = ev.spokeClearances ? ev.spokeClearances.summary : { left: null, right: null };
@@ -5328,7 +6200,7 @@ table.data-table tr.row-ok td { background: #f8fffb; }
               ${numFieldHTML({ wheel: w, path: 'clearance.valve.holeCenterRadius', label: 'Valve Hole Center Radius', unit: 'mm', hint: 'Distance from axle (< innerRimDia/2)' })}
               ${numFieldHTML({ wheel: w, path: 'clearance.valve.holeDiameter', label: 'Valve Access Hole Diameter', unit: 'mm', hint: 'Must fit pump chuck / Presta head' })}
               <div class="field">
-                <label><span>Valve Cutout Side</span></label>
+                <label><span class="label-main">Valve Cutout Side${infoBtnHTML('clearance.valve.accessSide', 'Valve Cutout Side')}</span></label>
                 <div class="input-row">
                   <select data-select="clearance.valve.accessSide">
                     <option value="left" ${w.clearance.valve.accessSide === 'left' ? 'selected' : ''}>Left (NDS) Cutout + Right Align Mark</option>
@@ -5340,7 +6212,7 @@ table.data-table tr.row-ok td { background: #f8fffb; }
             </div>
             <div class="divider"></div>
             <div class="split-bar" style="justify-content:space-between; margin-bottom:8px">
-              <b>Spoke-Aligned Attachment Holes (Zip-ties / Clips)</b>
+              <b class="label-main">Spoke-Aligned Attachment Holes (Zip-ties / Clips)${infoBtnHTML('clearance.attachmentHoles.enabled', 'Spoke-Aligned Attachment Holes')}</b>
               <label class="toggle-pill"><input type="checkbox" data-toggle="clearance.attachmentHoles.enabled" ${w.clearance.attachmentHoles.enabled ? 'checked' : ''}> Enable attachment holes</label>
             </div>
             ${w.clearance.attachmentHoles.enabled ? `
@@ -5349,7 +6221,7 @@ table.data-table tr.row-ok td { background: #f8fffb; }
                 ${numFieldHTML({ wheel: w, path: 'clearance.attachmentHoles.holeDiameter', label: 'Attachment Hole Diameter', unit: 'mm' })}
                 ${numFieldHTML({ wheel: w, path: 'clearance.attachmentHoles.everyNthSpoke', label: 'Every Nth Spoke per Side', unit: 'stride', hint: '1 = every spoke, 2 = every 2nd' })}
                 <div class="field">
-                  <label><span>Pattern</span></label>
+                  <label><span class="label-main">Pattern${infoBtnHTML('clearance.attachmentHoles.pattern', 'Attachment Hole Pattern')}</span></label>
                   <div class="input-row">
                     <select data-select="clearance.attachmentHoles.pattern">
                       <option value="flanking-pair" ${w.clearance.attachmentHoles.pattern === 'flanking-pair' ? 'selected' : ''}>Flanking Pair (straddles spoke)</option>
@@ -5366,7 +6238,7 @@ table.data-table tr.row-ok td { background: #f8fffb; }
           <!-- Butt Seam & Backing Strip -->
           <div class="card">
             <div class="card-header">
-              <h3>Butt Seam &amp; Backing Strip (0 Overlap)</h3>
+              <h3><span class="label-main">Butt Seam &amp; Backing Strip (0 Overlap)${infoBtnHTML('seam.stripType', 'Backing Strip Shape')}</span></h3>
               <div class="seg-group">
                 <button type="button" class="${w.seam.stripType === 'conformal' ? 'active' : ''}" data-action="set-strip-type" data-val="conformal">Conformal Curved</button>
                 <button type="button" class="${w.seam.stripType === 'straight' ? 'active' : ''}" data-action="set-strip-type" data-val="straight">Straight Rect</button>
@@ -5388,7 +6260,7 @@ table.data-table tr.row-ok td { background: #f8fffb; }
         <div>
           <div class="card">
             <div class="card-header">
-              <h2>Chicago Screws (Joining Left &amp; Right Covers)</h2>
+              <h2><span class="label-main">Chicago Screws (Joining Left &amp; Right Covers)${infoBtnHTML('chicagoScrews.enabled', 'Chicago Screws')}</span></h2>
               <label class="toggle-pill"><input type="checkbox" data-toggle="chicagoScrews.enabled" ${w.chicagoScrews.enabled ? 'checked' : ''}> Enable Chicago Screws</label>
             </div>
             <div class="callout warn" style="font-size:12px">
@@ -5396,7 +6268,7 @@ table.data-table tr.row-ok td { background: #f8fffb; }
             </div>
             ${w.chicagoScrews.enabled ? `
               <div class="field" style="margin-bottom:10px">
-                <label><span>Available Barrel Lengths (comma-separated, mm)</span><span class="prov ${w.chicagoScrews.barrelLengths.length ? 'measured' : 'unset'}" data-prov="wheel.chicagoScrews.barrelLengths">${w.chicagoScrews.barrelLengths.length ? w.chicagoScrews.barrelLengths.length + ' sizes' : 'Unset'}</span></label>
+                <label><span class="label-main">Available Barrel Lengths (comma-separated, mm)${infoBtnHTML('chicagoScrews.barrelLengths', 'Available Barrel Lengths')}</span><span class="prov ${w.chicagoScrews.barrelLengths.length ? 'measured' : 'unset'}" data-prov="wheel.chicagoScrews.barrelLengths">${w.chicagoScrews.barrelLengths.length ? w.chicagoScrews.barrelLengths.length + ' sizes' : 'Unset'}</span></label>
                 <div class="input-row has-unit">
                   <input type="text" data-bind="wheel.chicagoScrews.barrelLengthsText" value="${esc(w.chicagoScrews.barrelLengthsText || w.chicagoScrews.barrelLengths.join(', '))}" placeholder="e.g. 15, 20, 25, 30, 35, 40">
                   <span class="unit">mm</span>
@@ -5614,7 +6486,7 @@ table.data-table tr.row-ok td { background: #f8fffb; }
               ${numFieldHTML({ isSheet: true, path: 'height', label: 'Sheet Height', unit: 'mm', hint: 'Default 2438 mm (8 ft)' })}
               ${numFieldHTML({ isSheet: true, path: 'thickness', label: 'Sheet Thickness', unit: 'mm', hint: 'Default 1 mm polypropylene' })}
               <div class="field">
-                <label><span>Material</span></label>
+                <label><span class="label-main">Material${infoBtnHTML('sheet.material', 'Sheet Material')}</span></label>
                 <div class="input-row"><input type="text" data-bind="sheet.material" value="${esc(sh.material)}"></div>
               </div>
               ${numFieldHTML({ isSheet: true, path: 'cuttingGap', label: 'Cutting Gap (Kerf/Spacing)', unit: 'mm', hint: 'Min edge-to-edge gap' })}
@@ -5816,7 +6688,7 @@ table.data-table tr.row-ok td { background: #f8fffb; }
           </div>
 
           <div class="field" style="margin-bottom:12px">
-            <label><span>Export Target</span></label>
+            <label><span class="label-main">Export Target${infoBtnHTML('export.scope', 'Export Target')}</span></label>
             <div class="split-bar">
               <button type="button" class="chip ${app.exportScope === 'rear-left' ? 'active' : ''}" data-action="set-export-scope" data-val="rear-left">Rear Left (NDS) + Strip</button>
               <button type="button" class="chip ${app.exportScope === 'rear-right' ? 'active' : ''}" data-action="set-export-scope" data-val="rear-right">Rear Right (DS) + Strip</button>
@@ -5839,7 +6711,7 @@ table.data-table tr.row-ok td { background: #f8fffb; }
           <div class="divider"></div>
           <div class="field-grid cols-3" style="margin-bottom:12px">
             <div class="field">
-              <label><span>Tiled PDF Paper</span></label>
+              <label><span class="label-main">Tiled PDF Paper${infoBtnHTML('export.pdfOpts', '1:1 Tiled PDF Settings')}</span></label>
               <div class="input-row">
                 <select data-pdf-opt="paper">
                   <option value="A4" ${po.paper === 'A4' ? 'selected' : ''}>A4 (210 × 297 mm)</option>
@@ -6441,8 +7313,58 @@ table.data-table tr.row-ok td { background: #f8fffb; }
   });
 
   window.addEventListener('resize', () => {
+    hideInfoPopover();
     if (app.activeTab === 'spokes3d') draw3DPreview(document.getElementById('canvas-3d'));
     if (app.activeTab === 'sheet') drawSheetCanvas(document.getElementById('canvas-sheet'));
+  });
+
+  // ---- Plain-English 'i' Info Popover (hover on desktop, tap on phone, keyboard focus) ----
+  document.addEventListener('mouseover', (e) => {
+    const btn = e.target.closest('.info-btn');
+    if (btn) { showInfoPopover(btn); return; }
+    if (e.target.closest('#field-info-popover')) {
+      if (infoHideTimer) { clearTimeout(infoHideTimer); infoHideTimer = null; }
+    }
+  });
+  document.addEventListener('mouseout', (e) => {
+    if (e.target.closest('.info-btn') || e.target.closest('#field-info-popover')) {
+      if (infoHideTimer) clearTimeout(infoHideTimer);
+      infoHideTimer = setTimeout(() => {
+        const pop = document.getElementById('field-info-popover');
+        if (pop && !pop.matches(':hover') && !(activeInfoBtn && activeInfoBtn.matches(':hover'))) {
+          hideInfoPopover();
+        }
+      }, 160);
+    }
+  });
+  document.addEventListener('focusin', (e) => {
+    const btn = e.target.closest('.info-btn');
+    if (btn) showInfoPopover(btn);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') hideInfoPopover();
+  });
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('[data-info-close]')) { hideInfoPopover(); return; }
+    if (e.target.closest('[data-info-guide]')) {
+      hideInfoPopover();
+      app.activeTab = 'guide';
+      renderApp();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    const infoBtn = e.target.closest('.info-btn');
+    if (infoBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (activeInfoBtn === infoBtn && document.getElementById('field-info-popover').classList.contains('open')) {
+        hideInfoPopover();
+      } else {
+        showInfoPopover(infoBtn);
+      }
+      return;
+    }
+    if (!e.target.closest('#field-info-popover')) hideInfoPopover();
   });
 
   // Boot app

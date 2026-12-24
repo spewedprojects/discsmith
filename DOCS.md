@@ -65,6 +65,8 @@ All pure engineering functions are attached to `window.DiscSmithMath` (or `globa
   - Models all `N` spokes (`N/2` per side) using flange-to-rim angle `alpha = 720 * crosses / spokes`.
   - Alternates leading/trailing spokes and heads-in/heads-out axial flange exits (`±(flangeThickness/2 + spokeDiameter/2)`).
   - Cross-checks 3D Euclidean length against Damon Rinard's Law of Cosines spoke length formula.
+- `buildSpokePreview3D(wheel, derived)`
+  - Strictly visual live-preview helper (never affects `exportGate` or clearance tables). Renders 3D spokes immediately once `spokes.count >= 2` (including partial per-side crosses or odd counts), tracking every temporary visual stand-in in `previewOnlyFields[]`.
 - `solveSpokeAtRadius(spoke, targetR)`
   - Analytically solves the quadratic `|A + u(B - A)|_xy = targetR` for `u ∈ [0, 1]`, returning exact crossing angle `wheelAngleDeg` at `targetR`.
 - `segmentToSegmentDistance3D(P1, P2, Q1, Q2)`
@@ -107,7 +109,8 @@ All pure engineering functions are attached to `window.DiscSmithMath` (or `globa
 ## 4. `<script id="discsmith-app">` UI Architecture
 
 - **Focus-Preserving Reactive Updates**: Text/number edits update state in place (`refreshLiveOutputsInPlace()`) without re-creating form `<input>` nodes, preserving mobile keyboard state and cursor position while live-updating KPIs, SVG cross-sections, flat patterns, 3D canvas, clearance tables, and the topbar export gate badge.
-- **Interactive 3D Canvas**: Perspective camera with painter's depth sorting, mouse/touch drag orbit, wheel & button zoom, camera presets (`Isometric`, `Side`, `Left`, `Right`), and per-layer visibility toggles.
+- **Plain-English Field Guide (`FIELD_HELP` + `MINI_SVGS` + `#field-info-popover`)**: Every form field and key toggle includes an `i` button displaying a floating, edge-clamped dark popover on hover (desktop), keyboard focus, or tap (phone) with plain-English explanations, measurement steps, typical ranges, and inline mini-SVG diagrams. Covered by an automated completeness check in `tests/math.test.mjs`.
+- **Interactive 3D Canvas**: Perspective camera with painter's depth sorting, mouse/touch drag orbit, wheel & button zoom, camera presets (`Isometric`, `Side`, `Left`, `Right`), sticky desktop viewport positioning, per-layer visibility toggles, live partial spoke preview (`buildSpokePreview3D`), hub-hole & rim-nipple markers, and collision markers.
 - **Interactive 2D Sheet Canvas**: Unified pointer events (mouse + touch) for selecting, dragging, and handle-resizing circles and cut-outs on a 100 mm grid with live overlap highlighting.
 - **Project Persistence (`discsmith-project-v1`)**: Full JSON export/import validating `schemaVersion`, `sheet`, and `wheels`.
 
