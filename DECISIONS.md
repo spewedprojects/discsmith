@@ -1,75 +1,64 @@
 # Architectural & Engineering Decisions (`DECISIONS.md`)
 
-This document records the key mathematical, geometric, architectural, and UX decisions made in **Wheel Disc Planner (`discsmith`)**, along with the rationale, alternatives considered, and tradeoffs.
+This document records the key mathematical, geometric, architectural, and UX decisions made in **Wheel Disc Planner (`discsmith`)**, including superseded decisions.
 
 ---
 
-## ADR-001: Single Self-Contained `index.html` in Zero-Build JavaScript with Full JSDoc
-- **Decision**: Ship the entire application in one self-contained [`index.html`](index.html) (HTML, CSS, vanilla ES2020 JavaScript with JSDoc type/parameter annotations) with zero build pipeline, zero backend, and zero external CDN runtime dependencies.
-- **Rationale**:
-  - Directly satisfies GitHub Pages zero-build hosting and full offline reliability (works in a workshop or garage from a saved file or phone browser with no internet).
-  - Splitting logic cleanly into two `<script>` blocks — pure side-effect-free `<script id="discsmith-math">` and DOM/Canvas controller `<script id="discsmith-app">` — gives modular architecture and deterministic Node unit testing (`tests/math.test.mjs`) without introducing a bundler.
-- **Alternatives Considered**: TypeScript + Vite bundler (rejected because it breaks the zero-build single-file `index.html` constraint); CDN-loaded Three.js / jsPDF (rejected because CDN outages or offline workshop usage would break 3D previews and 1:1 PDF exports).
+## ADR-001 (Superseded by ADR-012): Single Self-Contained Raw JS `index.html`
+- **Status**: Superseded by **ADR-012**.
+- **Original Decision**: Ship the entire application as hand-edited raw JavaScript inside one `index.html` with no build pipeline.
+- **Why Superseded**: As the codebase grew past 6,000 lines with 3D spoke physics, Chicago screw optimization, non-convex polygon nesting, SVG/DXF/PDF exporters, Undo/Redo, and 70+ field tooltips, maintaining raw untyped JS risked silent unit mismatches (`mm` vs `deg` vs `rad` vs `pt`) and forgotten tooltips.
 
 ## ADR-002: Strictly Zero Hidden Defaults for Bike Dimensions
-- **Decision**: On startup, only the explicitly specified stock sheet baseline (`1219 × 2438 mm`, `1 mm` polypropylene) is populated. Every bike dimension (`OLD`, `CTF`/`LTF`, `PCD`, `flangeThickness`, `standoff`, `rimDepth`, `innerRimDiameter`, `rimWidthAtContact`, `rimOverlap`, `rimLateralOffset`, `spokeBedOffset`, `ERD`, `r_L`, `r_R`, `spokeCount`, `crosses`, `spokeDiameter`, `rotor`, `caliper`, `cassette`, `valve`, `seam`, `chicagoScrews`, `cuttingGap`, `edgeMargin`) starts `null` (`Unset`).
-- **Rationale**:
-  - Hidden defaults cause silent mis-cuts when fabricating custom wheel covers from polypropylene sheets.
-  - Reference presets (25 / 30 / 40 / 50 / 60 / 80 mm rim depths from ISO 5775 BSD, common hub OLD standards, rotor diameters, and cog tooth-count estimator) require an **explicit click**, tag affected fields as `Prefilled`, and are immediately overridden and re-tagged `Measured` when the user enters measured values.
+- **Decision**: On startup, only the explicitly specified stock sheet baseline (`1219 × 2438 mm`, `1 mm` polypropylene) is populated. Every bike dimension starts `null` (`unset`).
+- **Rationale**: Hidden defaults cause silent mis-cuts when fabricating custom wheel covers. Opt-in standard estimates require explicit user action, carry explicit `'standard-estimate'` provenance, and are overridden immediately by manual measurements (`'measured'`).
 
 ## ADR-003: Dual Rim Offset Model (Asymmetric Spoke-Bed vs. Rim Lateral Body Offset)
-- **Decision**: Model **Spoke-Bed Drilling Offset** (`rim.spokeBedOffset`) and **Rim Lateral Body Offset** (`rim.rimLateralOffset`) as two independent explicit inputs (enter `0` if symmetric/centered).
-- **Rationale**:
-  - Modern asymmetric rims (e.g., WTB, ENVE, Boyd) offset spoke nipple holes laterally (`spokeBedOffset`) to balance left/right spoke tension while keeping the rim exterior centered on the hub locknut midpoint (`rimLateralOffset = 0`).
-  - Conversely, an intentionally off-center or dished rim body shifts the external rim sidewalls relative to the hub centerline (`z_R,L = W_rim/2 - rimLateralOffset`, `z_R,R = W_rim/2 + rimLateralOffset`), directly altering Left and Right cone heights $h_L$ and $h_R$.
-  - Separating the two avoids conflating spoke-truss geometry with cover-seating geometry.
+- **Decision**: Model **Spoke-Bed Drilling Offset** (`rim.spokeBedOffset`) and **Rim Lateral Body Offset** (`rim.rimLateralOffset`) separately (both non-derivable explicit inputs; `0` = symmetric/centered).
+- **Rationale**: Asymmetric rims offset spoke nipples without shifting the rim exterior sidewalls; keeping both explicit prevents conflating spoke-truss geometry with cover-seating cone height $h$.
 
 ## ADR-004: Explicit Hub Flange-to-Cover Axial Standoff
-- **Decision**: Derive cover inner-surface axial position at radius $r$ as $z_{r,s} = \text{CTF}_s + \text{standoff}_s$ where `standoff` is an explicit input (`0 mm` = flange centerline), with an optional per-side `Direct R/h` override toggle.
-- **Rationale**:
-  - Spoke elbow protrusion, hub flange thickness, and optional hub spacer washers vary widely between straight-pull and J-bend hubs. Keeping `standoff` explicit eliminates hidden guesses while letting the 3D spoke clearance engine immediately report whether spoke elbows or crossed shafts touch the cover.
+- **Decision**: Derive cover inner-surface axial position at radius $r$ as $z_{r,s} = \text{CTF}_s + \text{standoff}_s$ where `standoff` is explicit (`0` = flange centerline), with an optional per-side `Direct R/h` override.
 
 ## ADR-005: Left/Right Flat-Pattern Mirroring for 3D Chicago Screw Alignment
-- **Decision**: Define universal wheel angle $\theta$ clockwise from 12 o'clock when viewed from the Right (Drive) side ($+z$ looking toward $-z$). Both flat patterns are laid out **OUTSIDE FACE UP** on the cutting sheet:
-  - Right cover local angle from seam: $\Delta\theta_R = (\theta - \theta_{\text{seam}}) \bmod 360^\circ$.
-  - Left cover local angle from seam: $\Delta\theta_L = (\theta_{\text{seam}} - \theta) \bmod 360^\circ$.
-  - Both apply exact flat-pattern mapping: $\phi_{\text{flat}} = \Delta\theta \cdot \frac{R}{P}$ and $\rho_{\text{flat}} = P - (R - x)\frac{L}{R - r}$.
-- **Rationale**:
-  - When viewing the Left side of the wheel from outside ($-z$), clockwise progression opposes universal $\theta$. Mirroring $\Delta\theta_L$ guarantees that even when Left and Right covers have asymmetric dish ($h_L \neq h_R$, $P_L \neq P_R$, $r_L \neq r_R$), every Chicago screw hole pair aligns to identical 3D $(X, Y)$ coordinates when mounted.
-  - Every exported SVG/DXF/PDF stamps `"OUTSIDE FACE UP"` and the wheel/side label to prevent upside-down cutting or mounting.
-  - Verified mathematically by round-trip 3D re-wrapping tests in `tests/math.test.mjs` to $< 10^{-9}\text{ mm}$.
+- **Decision**: Define universal wheel angle $\theta$ clockwise from 12 o'clock viewed from Right (DS). Both flat patterns are laid out **OUTSIDE FACE UP**, mirroring Left (NDS) local angle ($\Delta\theta_L = (\theta_{\text{seam}} - \theta)\bmod 360^\circ$) so asymmetric Left/Right covers align identically in 3D.
 
 ## ADR-006: Full 3D Spoke Hyperboloid & Segment-to-Segment Clearance Modeling
-- **Decision**: Model every individual spoke ($N/2$ Left, $N/2$ Right) as an exact 3D line segment using flange-to-rim angle $\alpha_s = 720^\circ \cdot X_s / N$ (Damon Rinard / Jobst Brandt / Roger Musson), alternating leading/trailing and heads-in/heads-out flange exit offsets. Compute minimum 3D normal clearance from each spoke to the cover inner surface via scan + golden-section minimization, and compute exact 3D segment-to-segment distance from every Chicago screw barrel to every spoke.
-- **Rationale**:
-  - Crossed tangential spokes form a concave hyperboloid of one sheet rather than lying on a simple linear cone, and heads-in spokes exit outboard of the flange centerline.
-  - Solving $\rho_{\text{spoke}}(u) = r_{\text{attach}}$ analytically also places spoke-aligned attachment holes directly on actual crossed spoke trajectories rather than naive radial projections.
+- **Decision**: Model every individual spoke as an exact 3D segment using $\alpha_s = 720^\circ \cdot X_s / N$ with alternating leading/trailing and heads-in/heads-out axial exits. Compute signed normal clearance via scan + golden-section minimization and exact 3D segment-to-segment barrel clearance.
 
 ## ADR-007: Butt-Seam Backing Strip (Conformal Curved vs. Straight Toggle)
-- **Decision**: Enforce a strict **0 mm overlap butt joint** on the frustum slit and offer a user toggle between a **Conformal Curved Annular Strip** (same flat radii $[p + \text{inset}_{\text{in}}, P - \text{inset}_{\text{out}}]$) and a **Straight Rectangular Strip**, both with paired holes along both slit edges.
-- **Rationale**:
-  - A conformal annular-sector strip conforms flush to the inside of the cone with zero buckling and 0.00 mm hole pitch mismatch.
-  - A straight rectangular strip is offered for builders cutting by hand with a straightedge who prefer simple straight cuts on shallow cones.
+- **Decision**: Enforce a strict `0 mm` overlap butt joint with paired holes and toggleable **Conformal Curved** or **Straight Rectangular** backing strip.
 
-## ADR-008: Hard Export Gate
-- **Decision**: Block SVG, DXF, and 1:1 Tiled PDF exports completely whenever any required geometric input is missing/invalid, any component collides (spokes, rotor, caliper, rim brake track, cassette, valve, seam, Chicago screws), or any sheet piece overlaps or violates cutting gap / edge margin.
-- **Rationale**: Prevents accidental laser/CNC/knife cutting of defective patterns; provides an itemized checklist pointing straight to every missing field or collision.
+## ADR-008 (Extended by ADR-013): Hard Export Gate
+- **Decision**: Block SVG, DXF, and 1:1 Tiled PDF exports completely whenever any required input is missing/invalid, any component collides, or any sheet item overlaps. Extended by ADR-013 to also require explicit user verification or acknowledgment when unverified `'standard-estimate'` values remain.
 
-## ADR-009: Pure-JS 1:1 SVG, R12 DXF & Tiled PDF 1.4 Vector Exporters
-- **Decision**: Implement exact millimeter SVG, AutoCAD R12 ASCII DXF (`$INSUNITS = 4`, `$MEASUREMENT = 1`), and PDF 1.4 vector tiling (`1 mm = 72/25.4 pt = 2.83464567 pt`) directly inside `<script id="discsmith-math">`.
-- **Rationale**:
-  - True `ARC`, `CIRCLE`, and `LINE` DXF primitives cut smoothly on CNC routers and laser cutters without faceted polygon chatter.
-  - PDF arcs are converted to cubic Bézier segments ($\le 45^\circ$ per segment, radial error $< 0.0002\%$). Page 1 always renders an exact `100.0 × 100.0 mm` (`283.465 × 283.465 pt`) calibration square with 10 mm ticks and a tile assembly grid map so users can verify 100% print scale before taping tiles together.
-  - Verified by automated byte-offset `xref` and calibration-square checks in `tests/math.test.mjs`.
+## ADR-009: Pure-TS 1:1 SVG, R12 DXF & Tiled PDF 1.4 Vector Exporters
+- **Decision**: Generate exact millimeter SVG, AutoCAD R12 ASCII DXF (`$INSUNITS = 4`), and pure-TS PDF 1.4 tiled output (`1 mm = 72/25.4 pt`) with a `100.0 × 100.0 mm` (`283.465 × 283.465 pt`) calibration square on Page 1 and verified byte-offset `xref`.
 
 ## ADR-010: Multi-Strategy 2D Non-Convex Sheet Auto-Nester
-- **Decision**: Evaluate sheet collisions using exact non-convex polygon distance (supporting annular sectors with removed wedges, conformal strips, circles, and circular/rectangular cut-outs) and run multiple auto-nesting strategies (Hex-X, Hex-Y, Orthogonal Grid, Wedge-Interlock) picking the highest non-overlapping piece count.
-- **Rationale**: Bounding-box or naive circle checks either miss wedge interlocking opportunities or produce false positives around cut-outs; exact polygon verification guarantees zero overlaps before export.
+- **Decision**: Use exact non-convex polygon edge-to-edge distance and evaluate Hex-X, Hex-Y, Orthogonal Grid, and Wedge-Interlock strategies picking the highest overlap-free count.
 
 ## ADR-011: Plain-English `i` Tooltip Guide + Live Partial 3D Spoke Preview
 - **Decision**:
-  1. Attach a plain-English `i` info button next to every single form field and key toggle across the app, opening a viewport-clamped floating popover (`#field-info-popover`) on desktop hover, keyboard focus, or mobile tap. Entries explain *what* the part is in everyday words, *how to measure it*, *typical ranges*, and include inline mini-SVG diagrams for hub/flange/OLD/CTF/LTF/rim/crosses/standoff concepts, plus a direct jump to the full Measuring Guide tab.
-  2. Add a separate pure helper `buildSpokePreview3D(wheel, derived)` inside `<script id="discsmith-math">` strictly for immediate live 3D rendering as the user types spoke count, crosses, lacing style, PCD, ERD, or flange thickness — even before all other dimensions are complete.
+  1. Attach a plain-English `i` button next to every field displaying a viewport-clamped floating popover on hover/focus/tap with mini-SVG diagrams and a jump to the Measuring Guide.
+  2. Maintain `buildSpokePreview3D` strictly separate from `buildSpokeModel3D` and `exportGate` so spokes render immediately once `spokes.count >= 2` (including odd counts or one-side crosses) while clearly marking preview-only stand-ins.
+
+## ADR-012: Modular Strict TypeScript + Vite Single-File Compilation
+- **Decision**: Migrate the entire app to strict TypeScript (`strict`, `strictNullChecks`, `noUnusedLocals`, `noUnusedParameters`, branded unit types `Mm`, `Mm2`, `Deg`, `Rad`, `Pt`) organized into `src/types/`, `src/math/`, `src/state/`, `src/export/`, `src/help/`, and `src/ui/`, bundled by **Vite + `vite-plugin-singlefile`** into a single zero-CDN offline `dist/index.html`, tested with **Vitest**, and deployed to GitHub Pages via **GitHub Actions** (`.github/workflows/pages.yml`).
 - **Rationale**:
-  - Wheel-building jargon (`PCD`, `flange thickness`, `OLD`, `CTF`, `LTF`, `ERD`) is intimidating on a dense form; hover/tap popovers keep the form visually clean while explaining every dimension right where the user needs it.
-  - Keeping `buildSpokePreview3D` strictly separate from `buildSpokeModel3D` and `exportGate` preserves ADR-002 (zero hidden defaults for calculations or exports) while giving instant tactile visual feedback on every keystroke, clearly flagging preview-only stand-ins with dashed lines and a yellow HUD readout.
+  - Preserves the **one self-contained offline `index.html`** output artifact while gaining compile-time unit safety, discriminated unions for shapes/mounts/modes, modular maintainability, and compile-time guaranteed tooltip completeness (`FIELD_HELP: Record<FieldPath, FieldHelpEntry>`).
+
+## ADR-013: Explicit Provenance (`TrackedValue<T>`) & Opt-In Cascading Standard Estimates
+- **Decision**:
+  - Wrap every numeric wheel dimension in `TrackedValue<T>` with explicit provenance `'unset' | 'derived' | 'standard-estimate' | 'measured'`.
+  - Provide opt-in cascading standard estimates clearly labeled with source citations:
+    - Disc mount (`6-bolt` ISO 44 mm BCD vs `centerlock` internal/external lockring) + hub OLD (`100/110/130/135/142/148`) → nominal rotor plane (`~15.4 / ~20.4 mm` SRAM spec) & minimum `r_L`.
+    - ISO 5775 wheel size (`622 / 584 / 559`) + rim depth → approximate `innerRimDiameter` & `ERD`.
+    - Cassette teeth count / freehub standard (`HG Road`, `HG MTB`, `Micro Spline`, `XD`, `XDR`) → approximate largest cog tip diameter & nominal inboard cassette plane.
+  - Keep non-derivable dimensions (`caliper.inboardFaceFromLeftLocknut`, `rim.rimWidthAtContact`, `rim.spokeBedOffset`) strictly manual.
+  - Typing any manual value always overrides and flips provenance to `'measured'`. Unverified `'standard-estimate'` values block export unless individually verified (`✓`) or explicitly acknowledged (`estimatesAcknowledged`).
+  - Support lossless backwards-compatible import of legacy `discsmith-project-v1` JSON files into `discsmith-project-v2`.
+
+## ADR-014: Immutable Store with Coalesced Undo / Redo History
+- **Decision**: Route every project mutation through a typed immutable `ProjectStore` (`src/state/store.ts`) maintaining a bounded 100-step undo/redo stack with action labels, step counts, topbar controls, and `Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` shortcuts.
+- **Rationale**: Rapid keystrokes (`"5" → "53" → "533"`) and canvas pointer drags share a `coalesceKey` within a time window (broken explicitly on `blur` / `pointerup`), so users undo logical actions cleanly rather than single characters or single pixels.

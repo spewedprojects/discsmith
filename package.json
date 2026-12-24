@@ -1,0 +1,24 @@
+{
+  "name": "discsmith",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Wheel Disc Planner — Modular TypeScript CAD & 1:1 pattern planner for DIY bicycle aero wheel disc covers, compiled into a single offline index.html",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5",
+    "vite-plugin-singlefile": "^2.1.0",
+    "vitest": "^2.1.8"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
