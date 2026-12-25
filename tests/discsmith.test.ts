@@ -204,8 +204,8 @@ describe('Smart auto-calc, provenance & export gate', () => {
     expect(ev.collisions.some(c => c.includes('Brake Rotor'))).toBe(true);
   });
 
-  it('provides complete, collision-free best-guess baselines for all 5 wheel sizes (Front & Rear) tagged standard-estimate and undoable', () => {
-    expect(WHEEL_BASELINES.length).toBe(5);
+  it('provides complete, collision-free best-guess baselines for all 6 wheel sizes (Front & Rear) tagged standard-estimate and undoable', () => {
+    expect(WHEEL_BASELINES.length).toBe(6);
     for (const spec of WHEEL_BASELINES) {
       for (const wk of ['front', 'rear'] as const) {
         const w = buildWheelBaseline(spec.id, wk);

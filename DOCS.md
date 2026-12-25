@@ -11,7 +11,7 @@ Technical reference for **Wheel Disc Planner (`discsmith` v2)** — modular stri
 | `index.html` | Minimal Vite HTML entry shell (`src/main.ts` compiles & inlines everything into `dist/index.html`). |
 | `src/main.ts` | Mounts the app and imports `src/ui/styles.css`. |
 | `src/types/` | Branded units (`Mm`, `Mm2`, `Deg`, `Rad`, `Pt`), `TrackedValue<T>`, `Provenance`, `Project` (`discsmith-project-v2`), discriminated unions (`SheetItem`, `SheetCutout`, `ConeFrustumResult`), `FieldPath`, and math result interfaces. |
-| `src/math/standards.ts` | Published citations, ISO 5775 rim presets, hub OLD standards, `computeDiscMountEstimate()`, `computeRimEstimateFromBSDAndDepth()`, `FREEHUB_SPECS`, `estimateCogDiameterFromTeeth()`, and opt-in full-wheel `WHEEL_BASELINES` / `buildWheelBaseline()` (5 wheel-size profiles). |
+| `src/math/standards.ts` | Published citations, ISO 5775 rim presets, hub OLD standards, `computeDiscMountEstimate()`, `computeRimEstimateFromBSDAndDepth()`, `FREEHUB_SPECS`, `estimateCogDiameterFromTeeth()`, and opt-in full-wheel `WHEEL_BASELINES` / `buildWheelBaseline()` (6 wheel-size profiles incl. Giant PR2). |
 | `src/math/defaults.ts` | `tracked()`, `unset()`, `createBlankWheel()`, `createBlankProject()`, type-safe `getTracked()` / `withTracked()`, `TRACKED_FIELD_LABELS`. |
 | `src/math/cone.ts` | Exact frustum development (`L`, `P`, `p`, wedge angle, gaps, area identity) and mirrored outside-up `mapWheelPointToFlat()` / `mapFlatPointTo3D()`. |
 | `src/math/hubRim.ts` | `deriveHubAndRimGeometry()` — `CTF ↔ LTF`, `R = innerDia/2 + overlap`, `z_R`, `z_r`, `h`, dual rim offsets, brake track checks. |

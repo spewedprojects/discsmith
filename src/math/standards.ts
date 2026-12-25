@@ -237,6 +237,7 @@ export function estimateCogDiameterFromTeeth(teeth: number | null): Mm | null {
 }
 
 export type WheelBaselineId =
+  | 'giant-pr2-25'
   | '700c-aero-disc-50'
   | '700c-road-rim-40'
   | '700c-gravel-disc-30'
@@ -253,6 +254,14 @@ export interface WheelBaselineSpec {
 }
 
 export const WHEEL_BASELINES: WheelBaselineSpec[] = [
+  {
+    id: 'giant-pr2-25',
+    label: 'Giant PR2 (700c / 622) · 25 mm Deep, 22 mm Outer Width (100 / 142 TA, Ø160 Disc)',
+    shortLabel: 'Giant PR2 (25 mm × 22 mm)',
+    bsd: 622,
+    brakeType: 'disc',
+    summary: 'Giant P-R2 700c disc rim: 25 mm deep, 22 mm outer width, est. 583 mm inner Ø / 589 mm ERD, 24H 2×, 12×100 / 12×142 TA, Ø160 rotor, HG 11/12-sp 34T. Verify ERD, hub CTF & caliper clearance with calipers.'
+  },
   {
     id: '700c-aero-disc-50',
     label: '700c (622) Road Aero Disc · 50 mm Rim (100 / 142 TA, Ø160 Centerlock)',
@@ -335,8 +344,39 @@ interface BaselineFullParams {
 }
 
 const BASELINE_PARAMS: Record<WheelBaselineId, BaselineFullParams> = {
-  '700c-aero-disc-50': {
+  'giant-pr2-25': {
     spec: WHEEL_BASELINES[0]!,
+    discMount: '6-bolt',
+    centerlockLockring: 'external',
+    rimDepth: 25,
+    innerRimDiameter: 583,
+    erd: 589,
+    rimWidthAtContact: 22,
+    rimOverlap: 8,
+    rimBrakeTrackHeight: null,
+    rotorDia: 160,
+    rotorPlane: 15.4,
+    caliperInnerR: 58,
+    caliperOuterR: 88,
+    caliperInboard: 26,
+    freehub: 'hg-road-11-12',
+    cogTeeth: 34,
+    cogDia: 142.8,
+    cogInboard: 40.5,
+    valveCenterRadius: 271,
+    front: {
+      old: 100, ctfLeft: 22, ctfRight: 32, pcdLeft: 58, pcdRight: 46,
+      rLeft: 90, rRight: 60, spokeCount: 24, crossesLeft: 2, crossesRight: 2,
+      barrelLengths: [28, 34, 40, 46, 52], selectedBarrelLength: 34
+    },
+    rear: {
+      old: 142, ctfLeft: 33, ctfRight: 18, pcdLeft: 58, pcdRight: 58,
+      rLeft: 90, rRight: 80, spokeCount: 24, crossesLeft: 2, crossesRight: 2,
+      barrelLengths: [28, 34, 40, 46, 52], selectedBarrelLength: 34
+    }
+  },
+  '700c-aero-disc-50': {
+    spec: WHEEL_BASELINES[1]!,
     discMount: 'centerlock',
     centerlockLockring: 'external',
     rimDepth: 50,
@@ -367,7 +407,7 @@ const BASELINE_PARAMS: Record<WheelBaselineId, BaselineFullParams> = {
     }
   },
   '700c-road-rim-40': {
-    spec: WHEEL_BASELINES[1]!,
+    spec: WHEEL_BASELINES[2]!,
     discMount: null,
     centerlockLockring: 'external',
     rimDepth: 40,
@@ -398,7 +438,7 @@ const BASELINE_PARAMS: Record<WheelBaselineId, BaselineFullParams> = {
     }
   },
   '700c-gravel-disc-30': {
-    spec: WHEEL_BASELINES[2]!,
+    spec: WHEEL_BASELINES[3]!,
     discMount: 'centerlock',
     centerlockLockring: 'external',
     rimDepth: 30,
@@ -429,7 +469,7 @@ const BASELINE_PARAMS: Record<WheelBaselineId, BaselineFullParams> = {
     }
   },
   '650b-boost-disc-25': {
-    spec: WHEEL_BASELINES[3]!,
+    spec: WHEEL_BASELINES[4]!,
     discMount: '6-bolt',
     centerlockLockring: 'external',
     rimDepth: 25,
@@ -460,7 +500,7 @@ const BASELINE_PARAMS: Record<WheelBaselineId, BaselineFullParams> = {
     }
   },
   '26in-disc-25': {
-    spec: WHEEL_BASELINES[4]!,
+    spec: WHEEL_BASELINES[5]!,
     discMount: '6-bolt',
     centerlockLockring: 'external',
     rimDepth: 25,
