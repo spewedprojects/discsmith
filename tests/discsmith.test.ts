@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildExportScene, generateDXF, generateSVG, generateTiledPDF } from '../src/export';
-import { FIELD_HELP } from '../src/help';
+import { FIELD_HELP, searchApp } from '../src/help';
 import {
   FREEHUB_SPECS,
   WHEEL_BASELINES,
@@ -400,5 +400,30 @@ describe('Sheet nesting, exporters & v1 JSON migration', () => {
 
   it('has complete compile-time checked FIELD_HELP entries', () => {
     expect(Object.keys(FIELD_HELP).length).toBeGreaterThanOrEqual(70);
+  });
+
+  it('finds spokes like R9, fields like PCD/r_L, screws, and formulas via searchApp', () => {
+    const blank = createBlankProject();
+    const blankEval = evaluateWheel(blank.wheels.rear, 1, true);
+    const blankR9 = searchApp('R9', blank, blankEval);
+    expect(blankR9.length).toBeGreaterThan(0);
+    expect(blankR9[0]!.tab).toBe('spokes3d');
+    expect(blankR9[0]!.explanation).toContain('Right');
+
+    const proj = createBlankProject();
+    proj.wheels.rear = buildWheelBaseline('giant-pr2-25', 'rear');
+    const ev = evaluateWheel(proj.wheels.rear, 1, true);
+
+    const liveR9 = searchApp('R9', proj, ev);
+    expect(liveR9[0]!.spokeId).toBe('R9');
+    expect(liveR9[0]!.selector).toBe('tr[data-spoke-id="R9"]');
+    expect(liveR9[0]!.tab).toBe('spokes3d');
+    expect(liveR9[0]!.explanation).toContain('3D clearance');
+
+    const pcdHits = searchApp('PCD', proj, ev);
+    expect(pcdHits.some(r => r.fieldPath === 'hub.pcdLeft' && r.tab === 'cone')).toBe(true);
+
+    const screwHits = searchApp('Screw #1', proj, ev);
+    expect(screwHits.some(r => r.kind === 'screw' && r.tab === 'clearance')).toBe(true);
   });
 });

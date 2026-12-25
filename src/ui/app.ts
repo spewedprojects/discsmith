@@ -1,4 +1,5 @@
 import { buildExportScene, generateDXF, generateSVG, generateTiledPDF } from '../export';
+import { searchApp, type SearchResult } from '../help';
 import {
   FREEHUB_SPECS,
   HUB_OLD_PRESETS,
@@ -65,6 +66,10 @@ interface UiState {
   activeTab: TabId;
   selectedBaseline: WheelBaselineId;
   openHistoryMenu: 'undo' | 'redo' | null;
+  searchQuery: string;
+  searchResults: SearchResult[];
+  searchActiveIdx: number;
+  searchOpen: boolean;
   flatPreviewSide: FlatPreviewSide;
   sheetSelection: SheetSelection;
   sheetNestInfo: string | null;
@@ -112,6 +117,10 @@ export function mountApp(root: HTMLElement): void {
     activeTab: 'cone',
     selectedBaseline: '700c-aero-disc-50',
     openHistoryMenu: null,
+    searchQuery: '',
+    searchResults: [],
+    searchActiveIdx: 0,
+    searchOpen: false,
     flatPreviewSide: 'left',
     sheetSelection: { id: null, kind: null },
     sheetNestInfo: null,
@@ -121,6 +130,7 @@ export function mountApp(root: HTMLElement): void {
       yaw: 0.62,
       pitch: 0.34,
       zoom: 1.0,
+      highlightedSpokeId: null,
       layers: { leftCone: true, rightCone: true, spokes: true, rim: true, hub: true, brakes: true, cassette: true, screws: true, valve: true }
     },
     testReport: null,
@@ -470,7 +480,8 @@ export function mountApp(root: HTMLElement): void {
 
     const rows = ev.spokeClearances.perSpoke.map(r => {
       const bad = r.minClearance < safety;
-      return `<tr class="${bad ? 'row-err' : ''}">
+      const hit = ui.cam3d.highlightedSpokeId && r.spokeId.toUpperCase() === ui.cam3d.highlightedSpokeId.toUpperCase();
+      return `<tr data-spoke-id="${esc(r.spokeId)}" class="${bad ? 'row-err' : ''}${hit ? ' search-highlight' : ''}">
         <td class="mono"><b>${r.spokeId}</b></td>
         <td>${r.side === 'left' ? 'Left' : 'Right'} · ${esc(r.direction ?? '')}</td>
         <td>${esc(r.headType ?? '')}</td>
@@ -546,7 +557,7 @@ export function mountApp(root: HTMLElement): void {
 
   const renderClearanceLiveSummaryHTML = (w: WheelConfig, ev: WheelEvaluation): string => {
     const compRows = ev.componentClearances.checks.map(ch => `
-      <tr class="${ch.status === 'collision' ? 'row-err' : 'row-ok'}">
+      <tr data-clearance-comp="${esc(ch.component)}" class="${ch.status === 'collision' ? 'row-err' : 'row-ok'}">
         <td><b>${esc(ch.component)}</b></td>
         <td class="mono">${isNum(ch.clearance) ? `${fmt(ch.clearance, 2)} mm` : '∞'}</td>
         <td>${ch.status === 'collision' ? '<span class="badge err">COLLISION</span>' : '<span class="badge ok">Clear</span>'}</td>
@@ -580,7 +591,7 @@ export function mountApp(root: HTMLElement): void {
         </tr>`;
       }).join('');
       const holeRows = cs.screws.map(s => `
-        <tr class="${s.issues.length ? 'row-err' : ''}">
+        <tr data-screw-index="${s.index}" class="${s.issues.length ? 'row-err' : ''}">
           <td class="mono">#${s.index}</td>
           <td class="mono">${fmt(s.wheelAngleDeg, 2)}°</td>
           <td class="mono">${fmt(s.minSpokeClear, 2)} mm (${s.nearestSpoke ?? '—'})</td>
@@ -862,7 +873,7 @@ export function mountApp(root: HTMLElement): void {
         <td class="mono">${fmtD(r.dWedge_R, 2, '°')}</td><td class="mono">${fmtD(r.dSpokeClr_L)}</td>
         <td class="mono" style="${(r.dScrewX.max ?? 0) > 4 ? 'color:var(--warn); font-weight:700' : ''}">${fmtD(r.dScrewX)}</td>
       </tr>`).join('');
-    const formulaCards = ev.formulas.map(f => `<div class="formula-item"><div class="f-name">${esc(f.name)}</div><div class="f-sym">${esc(f.symbol)}</div><div class="f-sub">${esc(f.substituted)}</div></div>`).join('');
+    const formulaCards = ev.formulas.map((f, idx) => `<div class="formula-item" data-formula-idx="${idx}"><div class="f-name">${esc(f.name)}</div><div class="f-sym">${esc(f.symbol)}</div><div class="f-sub">${esc(f.substituted)}</div></div>`).join('');
     return `
       <div class="card">
         <div class="card-header"><h2>Effect of ±1 mm Measurement Error (${w.key === 'front' ? 'Front' : 'Rear'})</h2></div>
@@ -1075,6 +1086,12 @@ export function mountApp(root: HTMLElement): void {
             </div>
           </div>
           <div class="topbar-controls">
+            <div class="search-box" role="search">
+              <span class="search-icon" aria-hidden="true">⌕</span>
+              <input type="search" id="global-search" value="${esc(ui.searchQuery)}" placeholder="Search R9, PCD, rotor, r_L… (/)" autocomplete="off" aria-label="Search fields, spokes, and terms">
+              ${ui.searchQuery ? '<button type="button" class="search-clear" data-action="search-clear" aria-label="Clear search">✕</button>' : ''}
+              <div id="global-search-results" class="search-results" role="listbox"></div>
+            </div>
             <div class="seg-group" aria-label="Wheel selector">
               <button type="button" class="${store.project.activeWheel === 'front' ? 'active' : ''}" data-action="set-wheel" data-val="front">Front</button>
               <button type="button" class="${store.project.activeWheel === 'rear' ? 'active' : ''}" data-action="set-wheel" data-val="rear">Rear</button>
@@ -1138,15 +1155,123 @@ export function mountApp(root: HTMLElement): void {
     }
   };
 
-  initPopoverListeners(tab => { ui.activeTab = tab; renderApp(); });
+  const closeSearchDropdown = () => {
+    ui.searchOpen = false;
+    document.getElementById('global-search-results')?.classList.remove('open');
+  };
 
-  // Keyboard Undo / Redo shortcuts & Escape to close history menus
-  document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && ui.openHistoryMenu) {
-      closeHistoryMenus();
+  const renderSearchDropdown = () => {
+    const input = document.getElementById('global-search') as HTMLInputElement | null;
+    const box = document.getElementById('global-search-results');
+    if (!input || !box) return;
+    if (!ui.searchOpen || !ui.searchQuery.trim()) {
+      box.classList.remove('open');
+      box.innerHTML = '';
       return;
     }
+    const results = searchApp(ui.searchQuery, store.project, activeEval(), 12);
+    ui.searchResults = results;
+    if (ui.searchActiveIdx >= results.length) ui.searchActiveIdx = 0;
+
+    if (results.length === 0) {
+      box.innerHTML = `<div class="search-empty">No matching field, spoke, or formula for "<b>${esc(ui.searchQuery)}</b>". Try <code>R9</code>, <code>PCD</code>, <code>r_L</code>, <code>rotor</code>, <code>valve</code>, or <code>Rinard</code>.</div>`;
+    } else {
+      box.innerHTML = results.map((r, idx) => `
+        <button type="button" class="search-result-item ${idx === ui.searchActiveIdx ? 'active' : ''}" role="option" data-action="search-select" data-idx="${idx}">
+          <div class="search-result-top">
+            <span class="search-result-title">${esc(r.title)}</span>
+            <span class="search-result-badge">${esc(r.badge)}</span>
+          </div>
+          <div class="search-result-desc">${esc(r.explanation)}</div>
+        </button>`).join('');
+    }
+    const rect = input.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const estW = Math.min(440, vw - 16);
+    box.style.top = `${Math.round(rect.bottom + 5)}px`;
+    box.style.left = `${Math.round(Math.max(8, Math.min(rect.left, vw - estW - 8)))}px`;
+    box.classList.add('open');
+  };
+
+  const selectSearchResult = (res: SearchResult) => {
+    closeSearchDropdown();
+    ui.activeTab = res.tab;
+    ui.cam3d.highlightedSpokeId = res.spokeId ?? null;
+    if (res.sheetSelect) ui.sheetSelection = res.sheetSelect;
+    ui.notice = {
+      kind: 'info',
+      text: `${res.title} (${res.badge}): ${res.explanation}`
+    };
+    renderApp();
+
+    if (res.selector) {
+      const target = document.querySelector(res.selector) as HTMLElement | null;
+      if (target) {
+        const highlightEl = (target.closest('.field') as HTMLElement | null) ?? target;
+        highlightEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        highlightEl.classList.remove('search-highlight');
+        void highlightEl.offsetWidth;
+        highlightEl.classList.add('search-highlight');
+        if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) {
+          target.focus({ preventScroll: true });
+        }
+        setTimeout(() => highlightEl.classList.remove('search-highlight'), 3800);
+      }
+    }
+  };
+
+  initPopoverListeners(tab => { ui.activeTab = tab; renderApp(); });
+
+  // Keyboard shortcuts: Ctrl/Cmd+K or '/' for Search, Escape to close overlays, Undo/Redo
+  document.addEventListener('keydown', e => {
+    const active = document.activeElement as HTMLElement | null;
+    const isTyping = Boolean(active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT'));
     const mod = e.ctrlKey || e.metaKey;
+
+    if ((mod && e.key.toLowerCase() === 'k') || (!mod && !isTyping && e.key === '/')) {
+      const sInput = document.getElementById('global-search') as HTMLInputElement | null;
+      if (sInput) {
+        e.preventDefault();
+        closeHistoryMenus();
+        sInput.focus();
+        sInput.select();
+        ui.searchOpen = true;
+        renderSearchDropdown();
+      }
+      return;
+    }
+
+    if (active && active.id === 'global-search') {
+      if (e.key === 'Escape') {
+        closeSearchDropdown();
+        active.blur();
+        return;
+      }
+      if (e.key === 'ArrowDown' && ui.searchResults.length > 0) {
+        e.preventDefault();
+        ui.searchActiveIdx = (ui.searchActiveIdx + 1) % ui.searchResults.length;
+        renderSearchDropdown();
+        return;
+      }
+      if (e.key === 'ArrowUp' && ui.searchResults.length > 0) {
+        e.preventDefault();
+        ui.searchActiveIdx = (ui.searchActiveIdx - 1 + ui.searchResults.length) % ui.searchResults.length;
+        renderSearchDropdown();
+        return;
+      }
+      if (e.key === 'Enter' && ui.searchResults.length > 0) {
+        e.preventDefault();
+        const hit = ui.searchResults[ui.searchActiveIdx] ?? ui.searchResults[0];
+        if (hit) selectSearchResult(hit);
+        return;
+      }
+    }
+
+    if (e.key === 'Escape') {
+      if (ui.openHistoryMenu) closeHistoryMenus();
+      if (ui.searchOpen) closeSearchDropdown();
+      return;
+    }
     if (!mod) return;
     const key = e.key.toLowerCase();
     if (key === 'z' && !e.shiftKey) {
@@ -1160,9 +1285,30 @@ export function mountApp(root: HTMLElement): void {
     }
   });
 
+  document.addEventListener('focusin', e => {
+    const el = e.target as HTMLElement;
+    if (el.id === 'global-search') {
+      ui.searchOpen = true;
+      renderSearchDropdown();
+    }
+  });
+
   // Live input handling routed through immutable ProjectStore with coalescing
   document.addEventListener('input', e => {
     const el = e.target as HTMLInputElement;
+    if (el.id === 'global-search') {
+      ui.searchQuery = el.value;
+      ui.searchActiveIdx = 0;
+      ui.searchOpen = true;
+      const clearBtn = el.parentElement?.querySelector('.search-clear');
+      if (ui.searchQuery && !clearBtn) {
+        el.insertAdjacentHTML('afterend', '<button type="button" class="search-clear" data-action="search-clear" aria-label="Clear search">✕</button>');
+      } else if (!ui.searchQuery && clearBtn) {
+        clearBtn.remove();
+      }
+      renderSearchDropdown();
+      return;
+    }
     if (el.matches('[data-bind]')) {
       const fullPath = el.getAttribute('data-bind')!;
       if (fullPath === 'project.name') {
@@ -1351,12 +1497,32 @@ export function mountApp(root: HTMLElement): void {
     if (ui.openHistoryMenu && !target.closest('.history-split')) {
       closeHistoryMenus();
     }
+    if (ui.searchOpen && !target.closest('.search-box')) {
+      closeSearchDropdown();
+    }
     const btn = target.closest('[data-action]') as HTMLButtonElement | null;
     if (!btn || btn.disabled) return;
     const action = btn.getAttribute('data-action')!;
     const val = btn.getAttribute('data-val') ?? '';
 
     switch (action) {
+      case 'search-clear': {
+        ui.searchQuery = '';
+        ui.searchResults = [];
+        ui.cam3d.highlightedSpokeId = null;
+        closeSearchDropdown();
+        const sInput = document.getElementById('global-search') as HTMLInputElement | null;
+        if (sInput) { sInput.value = ''; sInput.focus(); }
+        btn.remove();
+        if (ui.activeTab === 'spokes3d') draw3DPreview(document.getElementById('canvas-3d') as HTMLCanvasElement | null, activeWheel(), activeEval(), ui.cam3d);
+        break;
+      }
+      case 'search-select': {
+        const idx = Number(btn.getAttribute('data-idx'));
+        const res = ui.searchResults[idx];
+        if (res) selectSearchResult(res);
+        break;
+      }
       case 'undo': closeHistoryMenus(); if (store.undo()) renderApp(); break;
       case 'redo': closeHistoryMenus(); if (store.redo()) renderApp(); break;
       case 'undo-steps': {
@@ -1704,6 +1870,7 @@ export function mountApp(root: HTMLElement): void {
   window.addEventListener('resize', () => {
     hideInfoPopover();
     closeHistoryMenus();
+    closeSearchDropdown();
     if (ui.activeTab === 'spokes3d') draw3DPreview(document.getElementById('canvas-3d') as HTMLCanvasElement | null, activeWheel(), activeEval(), ui.cam3d);
     if (ui.activeTab === 'sheet') drawSheetCanvas(document.getElementById('canvas-sheet') as HTMLCanvasElement | null, store.project.sheet, sheetEval, ui.sheetSelection);
   });

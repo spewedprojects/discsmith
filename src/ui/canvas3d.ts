@@ -11,6 +11,7 @@ export interface Camera3DState {
   yaw: number;
   pitch: number;
   zoom: number;
+  highlightedSpokeId?: string | null;
   layers: {
     leftCone: boolean;
     rightCone: boolean;
@@ -188,16 +189,44 @@ export function draw3DPreview(
     for (const sp of list) {
       const rec = exactSpokes ? ev.spokeClearances?.perSpoke.find(x => x.spokeId === sp.id) : null;
       const bad = Boolean(rec && rec.minClearance < safety);
+      const isHit = Boolean(cam.highlightedSpokeId && sp.id.toUpperCase() === cam.highlightedSpokeId.toUpperCase());
       const isPrev = !exactSpokes || ('isPreview' in sp && sp.isPreview);
       const sideCrossSet = !('isSideCrossSet' in sp) || sp.isSideCrossSet;
       let col = sp.side === 'left' ? '#93c5fd' : '#fda4af';
-      if (bad) col = '#ef4444';
+      if (isHit) col = '#facc15';
+      else if (bad) col = '#ef4444';
       else if (isPrev && !sideCrossSet) col = sp.side === 'left' ? 'rgba(147,197,253,0.48)' : 'rgba(253,164,175,0.48)';
       else if (isPrev) col = sp.side === 'left' ? '#60a5fa' : '#fb7185';
-      addLine(sp.A, sp.B, col, bad ? 2.6 : widthScale, isPrev && !sideCrossSet ? [4, 3] : null);
+      addLine(sp.A, sp.B, col, isHit ? 4.4 : (bad ? 2.6 : widthScale), isPrev && !sideCrossSet && !isHit ? [4, 3] : null);
 
       const pA = proj(sp.A.x, sp.A.y, sp.A.z);
       const pB = proj(sp.B.x, sp.B.y, sp.B.z);
+      if (isHit) {
+        const pMid = proj((sp.A.x + sp.B.x) / 2, (sp.A.y + sp.B.y) / 2, (sp.A.z + sp.B.z) / 2);
+        drawables.push({
+          depth: pMid.depth + 200,
+          draw: c => {
+            c.save();
+            const tag = `★ ${sp.id}`;
+            c.font = '700 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+            const tw = c.measureText(tag).width + 12;
+            const bx = pMid.sx - tw / 2;
+            const by = pMid.sy - 24;
+            c.fillStyle = '#fef08a';
+            c.strokeStyle = '#ca8a04';
+            c.lineWidth = 1.6;
+            c.beginPath();
+            c.roundRect(bx, by, tw, 20, 5);
+            c.fill();
+            c.stroke();
+            c.fillStyle = '#713f12';
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+            c.fillText(tag, pMid.sx, by + 10);
+            c.restore();
+          }
+        });
+      }
       drawables.push({
         depth: pA.depth + 0.5,
         draw: c => { c.fillStyle = sp.side === 'left' ? '#bfdbfe' : '#fecdd3'; c.beginPath(); c.arc(pA.sx, pA.sy, 2.0, 0, Math.PI * 2); c.fill(); }
