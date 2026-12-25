@@ -206,6 +206,52 @@ export function computeDiscMountEstimate(
 }
 
 /**
+ * Derive standard caliper radial bounds and rotor-clearing left centre hole radius r_L
+ * from a disc rotor diameter (mm).
+ */
+export function computeRotorDependentEstimates(rotorDiameterMm: number): {
+  caliperInnerRadius: Mm;
+  caliperOuterRadius: Mm;
+  recommendedLeftHoleRadius: Mm;
+  source: string;
+} | null {
+  if (!isNum(rotorDiameterMm) || rotorDiameterMm < 80 || rotorDiameterMm > 300) return null;
+  const r = rotorDiameterMm / 2;
+  return {
+    caliperInnerRadius: mm(+(Math.max(10, r - 22)).toFixed(1)),
+    caliperOuterRadius: mm(+(r + 8).toFixed(1)),
+    recommendedLeftHoleRadius: mm(+(r + 10).toFixed(1)),
+    source: `Derived from Ø${rotorDiameterMm} mm rotor — verify with calipers`
+  };
+}
+
+/**
+ * Cascade rotor diameter changes to related unset or 'standard-estimate' fields
+ * (caliper inner/outer radius and left centre hole r_L) without EVER overwriting
+ * user-'measured' values. Returns the names of fields that were updated.
+ */
+export function cascadeRotorDiameter(wheel: WheelConfig, rotorDiameterMm: number): string[] {
+  const est = computeRotorDependentEstimates(rotorDiameterMm);
+  if (!est) return [];
+  const updated: string[] = [];
+  const canUpdate = (prov: string) => prov === 'unset' || prov === 'standard-estimate';
+
+  if (canUpdate(wheel.clearance.caliper.innerRadius.provenance)) {
+    wheel.clearance.caliper.innerRadius = tracked(est.caliperInnerRadius, 'standard-estimate', est.source);
+    updated.push('caliper.innerRadius');
+  }
+  if (canUpdate(wheel.clearance.caliper.outerRadius.provenance)) {
+    wheel.clearance.caliper.outerRadius = tracked(est.caliperOuterRadius, 'standard-estimate', est.source);
+    updated.push('caliper.outerRadius');
+  }
+  if (canUpdate(wheel.cone.left.r.provenance)) {
+    wheel.cone.left.r = tracked(est.recommendedLeftHoleRadius, 'standard-estimate', est.source);
+    updated.push('cone.left.r');
+  }
+  return updated;
+}
+
+/**
  * Estimate inner rim diameter and ERD from ISO 5775 BSD and rim depth.
  * Standard approximation: outer lip ≈ BSD + 11 mm (~5.5 mm bead hook wall);
  * innerRimDiameter ≈ (BSD + 11) - 2 * rimDepth; ERD ≈ innerRimDiameter + 6 mm.
@@ -256,11 +302,11 @@ export interface WheelBaselineSpec {
 export const WHEEL_BASELINES: WheelBaselineSpec[] = [
   {
     id: 'giant-pr2-25',
-    label: 'Giant PR2 (700c / 622) · 25 mm Deep, 22 mm Outer Width (100 / 142 TA, Ø160 Disc)',
+    label: 'Giant PR2 (700c / 622) · 25 mm Deep, 22 mm Outer Width (100 / 142 TA, Ø140 Disc)',
     shortLabel: 'Giant PR2 (25 mm × 22 mm)',
     bsd: 622,
     brakeType: 'disc',
-    summary: 'Giant P-R2 700c disc rim: 25 mm deep, 22 mm outer width, est. 583 mm inner Ø / 589 mm ERD, 24H 2×, 12×100 / 12×142 TA, Ø160 rotor, HG 11/12-sp 34T. Verify ERD, hub CTF & caliper clearance with calipers.'
+    summary: 'Giant P-R2 700c disc rim: 25 mm deep, 22 mm outer width, est. 583 mm inner Ø / 589 mm ERD, 24H 2×, 12×100 / 12×142 TA, Ø140 rotor, HG 11/12-sp 34T. Verify ERD, hub CTF & caliper clearance with calipers.'
   },
   {
     id: '700c-aero-disc-50',
@@ -354,10 +400,10 @@ const BASELINE_PARAMS: Record<WheelBaselineId, BaselineFullParams> = {
     rimWidthAtContact: 22,
     rimOverlap: 8,
     rimBrakeTrackHeight: null,
-    rotorDia: 160,
+    rotorDia: 140,
     rotorPlane: 15.4,
-    caliperInnerR: 58,
-    caliperOuterR: 88,
+    caliperInnerR: 48,
+    caliperOuterR: 78,
     caliperInboard: 26,
     freehub: 'hg-road-11-12',
     cogTeeth: 34,
@@ -366,12 +412,12 @@ const BASELINE_PARAMS: Record<WheelBaselineId, BaselineFullParams> = {
     valveCenterRadius: 271,
     front: {
       old: 100, ctfLeft: 22, ctfRight: 32, pcdLeft: 58, pcdRight: 46,
-      rLeft: 90, rRight: 60, spokeCount: 24, crossesLeft: 2, crossesRight: 2,
+      rLeft: 80, rRight: 60, spokeCount: 24, crossesLeft: 2, crossesRight: 2,
       barrelLengths: [28, 34, 40, 46, 52], selectedBarrelLength: 34
     },
     rear: {
       old: 142, ctfLeft: 33, ctfRight: 18, pcdLeft: 58, pcdRight: 58,
-      rLeft: 90, rRight: 80, spokeCount: 24, crossesLeft: 2, crossesRight: 2,
+      rLeft: 80, rRight: 80, spokeCount: 24, crossesLeft: 2, crossesRight: 2,
       barrelLengths: [28, 34, 40, 46, 52], selectedBarrelLength: 34
     }
   },

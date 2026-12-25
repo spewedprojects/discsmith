@@ -8,6 +8,7 @@ import {
   autoNestMaxDiscs,
   buildSpokePreview3D,
   buildWheelBaseline,
+  cascadeRotorDiameter,
   computeDiscMountEstimate,
   computeRimEstimateFromBSDAndDepth,
   computeSensitivity1mm,
@@ -1209,13 +1210,35 @@ export function mountApp(root: HTMLElement): void {
         }
       } else if (fullPath.startsWith('wheel.')) {
         const path = fullPath.slice(6) as TrackedWheelFieldPath;
+        let cascaded: string[] = [];
         store.commit(`Edit ${path}`, d => {
           const wk = d.activeWheel;
           d.wheels[wk] = setWheelTrackedValue(d.wheels[wk], path, num, isNum(num) ? 'measured' : 'unset');
+          if (path === 'clearance.rotor.diameter' && isNum(num)) {
+            cascaded = cascadeRotorDiameter(d.wheels[wk], num);
+            if (cascaded.length > 0) d.estimatesAcknowledged = false;
+          }
         }, { coalesceKey: `field:${fullPath}` });
         const wrap = document.querySelector(`[data-prov-wrap="${CSS.escape(path)}"]`);
         if (wrap) {
           wrap.innerHTML = `<span class="prov ${isNum(num) ? 'measured' : 'unset'}">${provBadgeText(isNum(num) ? 'measured' : 'unset')}</span>`;
+        }
+        // Sync any cascaded estimate inputs visible on screen without stealing focus
+        if (cascaded.length > 0) {
+          const curW = activeWheel();
+          for (const cp of cascaded) {
+            const cVal = getTracked(curW, cp as TrackedWheelFieldPath);
+            const cInput = document.querySelector(`input[data-bind="wheel.${CSS.escape(cp)}"]`) as HTMLInputElement | null;
+            if (cInput && isNum(cVal.value)) {
+              cInput.value = String(cVal.value);
+              cInput.classList.remove('missing', 'invalid');
+              cInput.classList.add('estimate');
+            }
+            const cWrap = document.querySelector(`[data-prov-wrap="${CSS.escape(cp)}"]`);
+            if (cWrap) {
+              cWrap.innerHTML = `<span class="prov standard-estimate">${provBadgeText('standard-estimate')}</span>`;
+            }
+          }
         }
       }
       refreshLiveInPlace();
@@ -1464,10 +1487,16 @@ export function mountApp(root: HTMLElement): void {
       case 'set-strip-type': store.commit('Set Backing Strip Type', d => { d.wheels[d.activeWheel].seam.stripType = val as 'conformal' | 'straight'; }); renderApp(); break;
       case 'prefill-rotor': {
         const dia = Number(btn.getAttribute('data-dia'));
+        let cascaded: string[] = [];
         store.commit(`Set Rotor Ø${dia}`, d => {
-          d.wheels[d.activeWheel].clearance.rotor.diameter = tracked(mm(dia), 'standard-estimate', `Standard Ø${dia} mm rotor — verify actual diameter`);
+          const w = d.wheels[d.activeWheel];
+          w.clearance.rotor.diameter = tracked(mm(dia), 'standard-estimate', `Standard Ø${dia} mm rotor — verify actual diameter`);
+          cascaded = cascadeRotorDiameter(w, dia);
           d.estimatesAcknowledged = false;
         });
+        ui.notice = cascaded.length > 0
+          ? { kind: 'info', text: `Set Rotor to Ø${dia} mm and updated related estimate field(s): ${cascaded.join(', ')}. Measured fields were left untouched.` }
+          : null;
         renderApp();
         break;
       }

@@ -7,6 +7,7 @@ import {
   autoNestMaxDiscs,
   buildSpokePreview3D,
   buildWheelBaseline,
+  cascadeRotorDiameter,
   computeConeFrustum,
   computeDiscMountEstimate,
   computeRimEstimateFromBSDAndDepth,
@@ -193,6 +194,30 @@ describe('Smart auto-calc, provenance & export gate', () => {
 
     const overridden = withTracked(w, 'hub.old', tracked(mm(142), 'measured'));
     expect(evaluateWheel(overridden, 1, true, false).exportGate.canExport).toBe(true);
+  });
+
+  it('cascades rotor diameter changes to estimate/unset caliper & r_L fields without overwriting measured fields', () => {
+    const pr2 = buildWheelBaseline('giant-pr2-25', 'rear');
+    expect(pr2.clearance.rotor.diameter.value).toBe(140);
+    expect(pr2.clearance.caliper.innerRadius.value).toBe(48);
+    expect(pr2.clearance.caliper.outerRadius.value).toBe(78);
+    expect(pr2.cone.left.r.value).toBe(80);
+
+    // Changing rotor to 160 updates all three estimate fields
+    const updated1 = cascadeRotorDiameter(pr2, 160);
+    expect(updated1).toEqual(['caliper.innerRadius', 'caliper.outerRadius', 'cone.left.r']);
+    expect(pr2.clearance.caliper.innerRadius.value).toBe(58);
+    expect(pr2.clearance.caliper.outerRadius.value).toBe(88);
+    expect(pr2.cone.left.r.value).toBe(90);
+
+    // If user explicitly measured cone.left.r, cascading must NOT overwrite it
+    pr2.cone.left.r = tracked(mm(95), 'measured');
+    const updated2 = cascadeRotorDiameter(pr2, 140);
+    expect(updated2).toEqual(['caliper.innerRadius', 'caliper.outerRadius']);
+    expect(pr2.clearance.caliper.innerRadius.value).toBe(48);
+    expect(pr2.clearance.caliper.outerRadius.value).toBe(78);
+    expect(pr2.cone.left.r.value).toBe(95);
+    expect(pr2.cone.left.r.provenance).toBe('measured');
   });
 
   it('blocks export on rotor collision', () => {
